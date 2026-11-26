@@ -38,7 +38,7 @@ TMPHULL=$(mktemp -d)/hull
 # `.subst_` member name, so the surviving SHIPPED members are the ones whose
 # name has neither that prefix nor a recovered counterpart.
 deleted=0; kept=0
-: > /tmp/kd_dropin_deleted.txt
+: > "${KD_SCRATCH:-/tmp}/kd_dropin_deleted.txt"
 for a in "$OUT/$SUBDIR"/*.a; do
     [ "$(basename "$a")" = "libMcdConvexCreateHull.a" ] && continue   # already ours
     for m in $(ar t "$a"); do
@@ -46,10 +46,10 @@ for a in "$OUT/$SUBDIR"/*.a; do
             .subst_*) kept=$((kept+1)); continue ;;
         esac
         ar d "$a" "$m"
-        echo "$(basename "$a") $m" >> /tmp/kd_dropin_deleted.txt
+        echo "$(basename "$a") $m" >> "${KD_SCRATCH:-/tmp}/kd_dropin_deleted.txt"
         deleted=$((deleted+1))
     done
 done
 echo "  kept $kept recovered member(s); DELETED $deleted shipped member(s)"
-echo "  deletions listed in /tmp/kd_dropin_deleted.txt"
+echo "  deletions listed in ${KD_SCRATCH:-/tmp}/kd_dropin_deleted.txt"
 echo "  configure the engine with -DMETOOLKIT_DIR=$OUT"

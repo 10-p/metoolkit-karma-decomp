@@ -305,6 +305,15 @@ done
 echo "  $n object(s), $fail compile failure(s), $bad unexpected byte difference(s); flattened-index: $flat_ch object(s) changed, $flat_id unchanged"
 [ "$fail" = 0 ] && [ "$bad" = 0 ] || { echo "  -> STOP: an unexpected i386 change in a file the flattened-index pass did not touch."; exit 1; }
 
+# ---- A REVISION RUN STOPS HERE (KD_PASSES_ONLY=1). The revisions lifted out of a game DLL (lab/glmlib:
+# MdtSkeletalGlm, MdtBclSkeletalGlm, recover.py --revision) get every post-pass above and the same i386
+# acceptance, on a copy merged with the SDK's raw recovery (revision_passes.sh: the passes check themselves
+# against the corpus) — but the scenes below are the SDK tree's run. The revision's behaviour at every width is
+# test/standalone/glm_skeletal.sh's (i386 against the DLL's code, and its LP64 leg).
+if [ "${KD_PASSES_ONLY:-0}" = 1 ]; then
+    echo "== LP64 scenes: not run (KD_PASSES_ONLY=1, a revision tree) =="
+    exit 0
+fi
 echo "== LP64 =="
 # ★ THE i386 CONTROL RUNS BY DEFAULT, AND THAT CHANGED ON 2026-08-30. It used to
 # be skipped here, which made this gate report FAIL for a reason it could not

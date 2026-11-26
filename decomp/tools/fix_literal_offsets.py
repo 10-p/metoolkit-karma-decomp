@@ -60,7 +60,7 @@ import interaction_types                                    # noqa: E402
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
 I386_WORD = 4      # what a pointer weighed on the shipped target
-WORK = '/tmp/kd_offsets'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_offsets')
 
 # THE SITE, in every spelling: an address computed as `BASE + K` with K frozen
 # at its i386 value. The deref is not part of it and neither is the cast —

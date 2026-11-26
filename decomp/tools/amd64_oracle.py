@@ -78,7 +78,11 @@ import kd_paths
 # that used to sit here calling it an unvendorable 1.4 GB was measuring the whole
 # v3369 tree, not this directory). Overridable all the same.
 LIBDIR = kd_paths.AMD64_LIB
-WORK = os.environ.get('KD_AMD64_WORK', '/tmp/kd_amd64lib')
+# Under KD_SCRATCH like every pass's probes (kd_paths.SCRATCH): one shared /tmp/kd_amd64lib served every run on
+# a machine, and one that had been made with no members in it (every archive directory empty) answered "not in
+# the shipped amd64 build" for every function, which declines every amd64-pinned repair: 13 product files came
+# out different on 2026-11-26 with nothing changed but that directory.
+WORK = os.environ.get('KD_AMD64_WORK', os.path.join(kd_paths.SCRATCH, 'kd_amd64lib'))
 
 _CACHE = {}
 
@@ -96,10 +100,14 @@ def extract():
                  % LIBDIR)
     for lib in libs:
         d = os.path.join(WORK, lib[:-4])
-        if not os.path.isdir(d):
+        # A directory with no object in it is a failed or interrupted extraction, not a cache: redo it.
+        if not os.path.isdir(d) or not any(m.endswith('.obj') for m in os.listdir(d)):
             os.makedirs(d, exist_ok=True)
-            subprocess.run(['ar', 'x', os.path.join(LIBDIR, lib)], cwd=d,
-                           capture_output=True)
+            r = subprocess.run(['ar', 'x', os.path.join(LIBDIR, lib)], cwd=d,
+                               capture_output=True, text=True)
+            if r.returncode or not any(m.endswith('.obj') for m in os.listdir(d)):
+                sys.exit('amd64_oracle: could not unpack %s into %s: %s'
+                         % (lib, d, (r.stderr or 'no .obj members').strip()))
         for m in sorted(os.listdir(d)):
             if m.endswith('.obj'):
                 # `version.obj` is in every archive; keep the first and qualify

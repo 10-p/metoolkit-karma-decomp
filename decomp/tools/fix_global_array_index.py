@@ -99,7 +99,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kd_paths                                             # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_globalarray'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_globalarray')
 
 I386_PTR = 4          # the shipped build's pointer size, and so its element size
 

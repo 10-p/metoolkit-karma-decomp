@@ -78,7 +78,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_vtable'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_vtable')
 
 # `&SYM[0] + 8` where SYM is a vtable — the ADDRESS POINT.
 APOINT = re.compile(r'&\s*(?P<sym>(?:vtable_for_|kd_ZTV|kd_ext__ZTV)\w+)\s*\[0\]\s*\+\s*'

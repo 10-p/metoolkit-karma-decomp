@@ -78,7 +78,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_masks'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_masks')
 
 MASK = re.compile(r'&\s*(?P<lit>0x[0-9a-fA-F]{6,8})(?![0-9a-fA-FuUlL])')
 PTR = re.compile(r'\bkd_[iu]ptr\b')

@@ -62,7 +62,7 @@ import kd_paths                                             # noqa: E402
 import fix_literal_offsets as flo                           # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_wordstruct'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_wordstruct')
 
 CFLAGS = ['-m32', '-O2', '-fno-pic', '-fno-strict-aliasing', '-std=gnu99',
           '-w', '-Wno-int-conversion', '-Wno-incompatible-pointer-types',

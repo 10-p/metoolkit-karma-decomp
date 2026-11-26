@@ -67,7 +67,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_poolreserve'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_poolreserve')
 BANNER = re.compile(r'(?m)^/\* ---- (\S+)')
 I386_PTR = 4
 PT = '(int)sizeof(void *)'

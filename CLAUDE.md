@@ -28,6 +28,9 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
             LP64-CXSMALLSORT-RECORDS, LP64-SLOT-STORE-WIDTH) · run-standalone 15 gates with mcdspace-lp64
 2026-11-26: and three wasm32 traps there: calls through Ghidra's `code` take their callee's type
             (STRUCTOR-THIS-ALONE, WASM-CODE-CALLS) · mcdspace-lp64 runs its cases under node as well
+2026-11-26: a Karma revision no archive carries: Unreal II's GlmLib.dll skeletal joint (sin and cos of the half
+            limit angles), lifted from the DLL (lab/glmlib) and recovered BESIDE the SDK's as MdtSkeletalGlm;
+            UT2004's objects untouched (SKELETAL-GLM-REVISION) · run-standalone 16 gates with glm-skeletal
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This

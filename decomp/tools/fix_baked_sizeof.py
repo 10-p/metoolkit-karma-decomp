@@ -76,7 +76,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_sizeof'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_sizeof')
 
 # `X = [(cast)] (MeMemoryAPI.create)(SIZE[, ...])`. SIZE runs to the matching
 # `,` or `)` and may span lines and one level of parentheses — Ghidra wraps the

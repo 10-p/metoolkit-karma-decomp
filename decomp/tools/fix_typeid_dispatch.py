@@ -90,7 +90,7 @@ import kd_paths                                             # noqa: E402
 from fix_derived_fields import (BANNER, BASES, HEAD, compiles_identically,  # noqa: E402
                                 field_paths, includes, measure, struct_bodies)
 
-WORK = '/tmp/kd_typeid'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_typeid')
 
 # The enum in McdGeometryTypes.h names the struct: kMcdGeometryTypeConvexMesh is
 # McdConvexMesh. Read from the header rather than tabulated here, so a type this

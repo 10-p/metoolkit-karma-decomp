@@ -3,6 +3,84 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-11-26 (GlmLib) — a second revision of the skeletal joint: GlmLib.dll's MdtSkeletal, beside the SDK's
+
+**karma this branch (feat/glmlib-skeletal); engine-ut2004 unchanged and unaffected (measured below); the web
+artefact gains two objects no UT2004 symbol reaches.** Unreal II's Golem library (GlmLib.dll) links its own
+revision of `MdtSkeletal`: it keeps the SINE AND the cosine of each half limit angle where every SDK build here
+keeps the cosine, and its solver function is another function (GlmLib 0x101d6f90, 3362 bytes; the SDK's
+`MdtBclAddSkeletal` 4509). Golem's ragdoll joints are made with it, so the native port's ragdolls, solved by the
+SDK's revision, left the stock trajectory at the first cone limit (the port's forced replay: tick 1252, v 6.3).
+It is recovered beside the SDK's under its own names — `MdtSkeletalGlm*`, `MdtBclAddSkeletalGlm`,
+`metoolkit_decomp/include/MdtSkeletalGlm.h` — through the generator, from a front end of its own. Full record:
+`../proven.txt` SKELETAL-GLM-REVISION.
+
+```
+the revision    GlmLib setters 0x101ceba0.. store sin/cos of half the angle: 0x16c/0x170 twist, 0x174/0x178 cone 1,
+                0x17c/0x180 cone 2; stiffness/damping 0x184-0x190; 0x194 bytes (SDK 0x188); getters 2*asin(sin)
+                (MSVC's _CIasin); reset sin/cos(pi/8); Create the SDK's bytes but for its bclFunction. Fits the
+                world's constraint pool: MdtWorldCreate's element is sizeof(MdtContact), 0x1ec i386 / 0x270 LP64,
+                the revision 0x194 / 0x208. Same tag (9), so MdtConstraintDCastSkeletal cannot tell the two apart.
+every SDK       cos-only: metoolkit/ win32, xbox, linux gcc 2.95/3.1/3.2, hx x86-64, macos; Unreal II XMP's drop
+                the same; the stock Engine.dll links no MdtSkeletal code at all (its MdtSkeletal names are folded
+                one-line getters)
+front end       extract_dll_revision.py (lab/glmlib/allobj, round trip IDENTICAL), gen_revision_protos.py
+                (kd_protos_glm1.h), dump_revision.sh (Ghidra, windows cspec, KarmaX87Intrinsics) -> outglm1: no
+                unaccounted register or stack slot
+generator       recover.py --revision -> ghidra_clean --whole-frame (materialise_whole_frame: MSVC packs frames by
+                lifetime and Ghidra split a MeMatrix4 into pieces gcc laid out apart: a smashed canary on the
+                first call); fix_float_as_pointer, last: a float parked in a `MeReal *` slot; kd_compat.h float10 +
+                _CIasin; kd_karma.h includes MdtSkeletalGlm.h; gen_prelude _CIasin ignored, declared-names cache
+                keyed on every header beside the umbrella. 2 / 2 objects OK
+the tree        its own: KD_OUT_SRC_REV / KD_BUILD_REV; test/standalone/revision_passes.sh runs every post-pass and the
+                i386 acceptance on a copy merged with the SDK's raw tree (lp64_pipeline.sh KD_PASSES_ONLY=1: the passes
+                check themselves against the corpus); split_libraries --revision=<src>:<build> (library from the spec)
+```
+
+```
+glm_skeletal   NEW (run-standalone's 16th gate), the lifted bytes as the oracle, x87 control word 0x027f:
+               api         2000 joints, 28,000 comparisons: 0 differences (fields, header, every getter, bit for bit)
+               recovered   4 scenes x 600 steps, 24,000 solver calls, 147,316 rows: bookkeeping 0 differences,
+                           9,616 value words differ, at most 4.8e-7 (MSVC's x87 register allocation; bound 1e-5)
+               self        0 (the control)
+               sdk         the SDK's cos-only solver on the same joints: 1.73, and 4 bookkeeping words (it must exceed)
+               trajectory  600 steps from GlmLib's solver: the recovered 0.04, the SDK's 0.85 (informative)
+               lp64        x86-64 trajectory BIT-IDENTICAL to i386 SSE, 4 scenes. Its negative control: the frame
+                           with pointers left at their i386 offsets (the first --whole-frame) crashes the 64-bit scene
+shared?        NO: the SDK's solver and GlmLib's write other rows for the same cone-limited joints (1.73, other
+               row counts), so one implementation would move UT2004's ragdolls; measured above, not argued. In a
+               10-joint chain the cone options Free/Slot/Fixed come out identical and Cone (2) apart
+standalone     run-standalone 16 passed, 0 failed, 0 skipped (glm-skeletal the 16th; split-libraries with --revision)
+revision tree  revision_passes.sh, 147 objects merged: i386 acceptance 0 unexpected differences (flattened 3/2), the
+               SDK's 145 sources of that run identical to the SDK tree's own; the passes changed the revision in one
+               line (MdtConstraintDCastSkeletalGlm's `(uint)c` -> `(kd_uptr)c`)
+existing       tools/product_object_ab.sh against 9e2d523, the product's flags: 146 objects, 0 differ at i386,
+objects        x86-64, wasm32 -O2 and wasm32 -O3 -pthread -DNO_SSE_SUPPORT=1 (the headers only declare)
+SDK tree       regenerated: i386 acceptance 145 objects, 0 unexpected differences, flattened-index 3/2; LP64
+               pipeline PASS, chain step 9 (3.7e-09), boxes step 58 (1.2e-07), ragdoll step 1 (2.1e-05),
+               -ffloat-store BIT-IDENTICAL on all three (= 8690c34's); split_libraries --check: every SDK source
+UT2004 link    engine-ut2004's native64 ut2004.bin relinked (its own link line and Karma flags) with this product's
+               archive and with 9e2d523's: both pull the same 135 members, 0 revision members, 0 revision
+               symbols, and the two binaries are BYTE-IDENTICAL
+unreal ii      the consumer (engine-u2 feat/glm-skeletal, Golem's joints on MdtSkeletalGlm): forced replay of the
+               stock ragdoll trace, ticks 1252-1260 v 8.77 -> 0.46, w 22.4 -> 1.83; on the steps whose contact
+               callbacks agree with the stock's, 1252-1300 v 0.055, w 0.079 (SSE/64). In game: the ragdoll rests
+               at -13496.900,3303.500,907.002 against the stock's -13496.899,3303.842,906.980 (before
+               -13497.434,3312.399,896.008), exit 3732; TutA and the level change MATCH the stock bit for bit
+```
+
+⚠ **FOUND ON THE WAY: every post-pass wrote its probes to a fixed `/tmp/kd_<pass>`.** Two runs at once — a
+second checkout, a second worker — compile each other's probe files and repair from the other's answer. The
+directory is `kd_paths.SCRATCH` now (`KD_SCRATCH`, default `/tmp`, so nothing changes for one run alone), in all
+25 passes, gen_prelude's caches, check_symbol_bindings and three harness logs.
+
+⚠ **NOT DONE HERE.** The retail DLLs' Karma differs from both SDK drops in about 28 more functions, in Engine.dll
+and GlmLib.dll alike (MdtWorldReset's defaults, MdtBclEndConstraint's row padding, MdtKeaAddConstraintForces,
+keaLCPSolver::PrincipalSubmatrix/PrincipalPivotTransform, the Sphyl/Cylinder/Box/Sphere TriangleList
+intersects, McdBatchIntersectBucket, ...): measured by relocation-resolved byte comparison against both MSVC
+SDKs, not recovered; Unreal II's Karma call traces match bit for bit where those run (TutA, a level change,
+combat to tick 1810). The browser E2E was not run.
+
 ## 2026-11-26 (later) — wasm32: a call through `code` takes its callee's type; three traps repaired
 
 **karma this commit; engine-ut2004 unchanged (it fetches decomp `main` unpinned); the web artefact CHANGES in

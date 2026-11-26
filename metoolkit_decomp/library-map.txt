@@ -1,5 +1,6 @@
-# object -> library, read off metoolkit/lib.rel/linux_single_gcc3.2/*.a
-# by decomp/tools/split_libraries.py. Do not hand-edit; regenerate.
+# object -> library, read off metoolkit/lib.rel/linux_single_gcc3.2/*.a (a revision lifted
+# out of a game DLL: off its lab/<dir>/<object>.spec) by decomp/tools/split_libraries.py.
+# Do not hand-edit; regenerate.
 McdCommon              CxSmallSort.c
 McdCommon              GeomUtils.c
 McdCommon              McdContact.c
@@ -78,6 +79,7 @@ Mdt                    MdtPartition.c
 Mdt                    MdtPrismatic.c
 Mdt                    MdtRPROJoint.c
 Mdt                    MdtSkeletal.c
+Mdt                    MdtSkeletalGlm.c
 Mdt                    MdtSpring.c
 Mdt                    MdtSpring6.c
 Mdt                    MdtUniversal.c
@@ -85,6 +87,7 @@ Mdt                    MdtUserConstraint.c
 Mdt                    MdtUtils.c
 Mdt                    MdtWorld.c
 MdtBcl                 MdtBcl.c
+MdtBcl                 MdtBclSkeletalGlm.c
 MdtKea                 ReadWriteKeaInputToFile.c
 MdtKea                 keaCalcAcceleration_vanilla.c
 MdtKea                 keaCalcConstraintForces_vanilla.c

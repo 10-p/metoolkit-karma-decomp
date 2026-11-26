@@ -70,7 +70,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kd_paths                                             # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_flatidx'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_flatidx')
 MANIFEST = '.flattened_index_repaired'      # written beside the allobj dir; read by lp64_pipeline
 
 EMCC = kd_paths.EMCC                # $EMSDK, then ~/emsdk; main() requires it

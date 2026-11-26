@@ -226,7 +226,7 @@ import fix_literal_offsets as flo                           # noqa: E402
 import interaction_types                                    # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_idxlayout'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_idxlayout')
 
 # The four data models this has to be right on. i386 is what the recovery
 # encodes and what byte-identity is measured at; lp64 is Linux, both 64-bit

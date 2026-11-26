@@ -234,8 +234,8 @@ def field_size(T, F, bits, root):
     if key in _FCACHE:
         return _FCACHE[key]
     inc = os.path.join(root, 'include')
-    os.makedirs('/tmp/kd_narrowload', exist_ok=True)
-    src = '/tmp/kd_narrowload/p.c'
+    os.makedirs(os.path.join(kd_paths.SCRATCH, 'kd_narrowload'), exist_ok=True)
+    src = os.path.join(kd_paths.SCRATCH, 'kd_narrowload', 'p.c')
     head = ('#include "%s/kd_compat.h"\n#include "%s/kd_karma.h"\n'
             '#include "%s/kd_types.h"\n' % ((kd_paths.MD_INC,) * 3))
     open(src, 'w').write(head + 'char kd_probe[sizeof(((%s *)0)->%s)];\n'
@@ -606,8 +606,8 @@ def first_member(T, root):
 def offset_zero(T, F, root):
     """`offsetof(T, F) == 0`, measured, at BOTH data models."""
     inc = os.path.join(root, 'include')
-    os.makedirs('/tmp/kd_narrowload', exist_ok=True)
-    src = '/tmp/kd_narrowload/o.c'
+    os.makedirs(os.path.join(kd_paths.SCRATCH, 'kd_narrowload'), exist_ok=True)
+    src = os.path.join(kd_paths.SCRATCH, 'kd_narrowload', 'o.c')
     head = ('#include "%s/kd_compat.h"\n#include "%s/kd_karma.h"\n'
             '#include "%s/kd_types.h"\n' % ((kd_paths.MD_INC,) * 3))
     open(src, 'w').write(

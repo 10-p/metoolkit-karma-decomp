@@ -74,7 +74,7 @@ from fix_derived_fields import (BANNER, HEAD, compiles_identically,  # noqa: E40
                                 includes)
 from fix_narrow_pointers import declared_type               # noqa: E402
 
-WORK = '/tmp/kd_slotwalk'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_slotwalk')
 _SZ = re.compile(r'char \(\*\)\[(\d+)\]')
 _CACHE = {}
 

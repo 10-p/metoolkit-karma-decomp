@@ -41,6 +41,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kd_paths                                             # noqa: E402
+
 SECTION_OF = {'D': '.data', 'd': '.data', 'R': '.rodata', 'r': '.rodata',
               'B': '.bss', 'b': '.bss'}
 DATA_KINDS = set('DdRrBb')
@@ -62,7 +65,7 @@ def nm_map(obj):
 
 
 def section_bytes(obj, section):
-    tmp = '/tmp/.kd_binding_sec.bin'
+    tmp = os.path.join(kd_paths.SCRATCH, '.kd_binding_sec.bin')
     r = subprocess.run(['objcopy', '-O', 'binary', '--only-section=' + section,
                         obj, tmp], capture_output=True)
     if r.returncode != 0 or not os.path.exists(tmp):

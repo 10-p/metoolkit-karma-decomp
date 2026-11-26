@@ -27,6 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dwarf_structs
+import kd_paths                                             # noqa: E402
 
 # libc / compiler-runtime imports that need no declaration from us.
 IGNORED_IMPORTS = {
@@ -35,6 +36,8 @@ IGNORED_IMPORTS = {
     'memcpy', 'memset', 'malloc', 'free', 'calloc', 'realloc', 'abort', 'exit',
     'printf', 'fprintf', 'sprintf', 'snprintf', 'sqrtf', 'sqrt', 'fabs', 'fabsf',
     'stderr', 'stdout',
+    # MSVC's x87 run time, called by the revisions lifted out of MSVC binaries (kd_compat.h maps it to asin).
+    '_CIasin',
 }
 
 # Imports whose C shape is FIXED BY THE ITANIUM C++ ABI, so it is read off the
@@ -376,7 +379,7 @@ def dwarf_static_declaration(obj, name, size, as_name=None):
 
 
 def section_bytes(obj, section):
-    tmp = f'/tmp/.kd_sect_{os.getpid()}.bin'
+    tmp = os.path.join(kd_paths.SCRATCH, f'.kd_sect_{os.getpid()}.bin')
     r = subprocess.run(['objcopy', '-O', 'binary', f'--only-section={section}', obj, tmp],
                        capture_output=True)
     if r.returncode != 0 or not os.path.exists(tmp):
@@ -580,7 +583,11 @@ def declared_names(umbrella, include_dir):
     result is cached because it does not change between objects."""
     if not umbrella or not os.path.exists(umbrella):
         return set()
-    cache = f'/tmp/.kd_declared_{os.path.getmtime(umbrella):.0f}.txt'
+    # Keyed on every header beside the umbrella, not on the umbrella alone: it includes MdtSkeletalGlm.h from
+    # there, and an edit to that file must not be answered from a cache made before it.
+    d = os.path.dirname(os.path.abspath(umbrella))
+    stamp = max(os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d) if f.endswith('.h'))
+    cache = os.path.join(kd_paths.SCRATCH, f'.kd_declared_{stamp:.0f}.txt')
     if os.path.exists(cache):
         return set(open(cache).read().split())
     inc = include_dir or ''
@@ -707,7 +714,7 @@ def anonymous_struct_typedefs(umbrella, include_dir):
     must be dropped; anything not in it keeps whatever DWARF said."""
     if not umbrella or not os.path.exists(umbrella):
         return set()
-    cache = f'/tmp/.kd_anontd_{os.path.getmtime(umbrella):.0f}.txt'
+    cache = os.path.join(kd_paths.SCRATCH, f'.kd_anontd_{os.path.getmtime(umbrella):.0f}.txt')
     if os.path.exists(cache):
         return set(open(cache).read().split())
     inc = include_dir or ''

@@ -1,3 +1,24 @@
+# SKELETAL-GLM-REVISION 2026-11-26 ★★ A KARMA REVISION NO ARCHIVE CARRIES: Unreal II's GlmLib.dll links its own
+#                     MdtSkeletal, recovered BESIDE the SDK's as MdtSkeletalGlm, from the DLL's bytes.
+#                       the revision    the angle setters store sin AND cos of each half angle (0x16c/0x170 twist,
+#                                       0x174/0x178 cone 1, 0x17c/0x180 cone 2), stiffness/damping at 0x184-0x190,
+#                                       0x194 bytes; getters 2*asin(sin); its bclFunction (GlmLib 0x101d6f90, 3362
+#                                       bytes; the SDK's MdtBclAddSkeletal is 4509) solves the cone with the sines.
+#                                       Every SDK build in metoolkit/ and in Unreal II XMP's drop (win32, xbox,
+#                                       linux gcc 2.95/3.1/3.2, hx x86-64, macos) is cos-only.
+#                       how it is read  tools/extract_dll_revision.py lifts the functions into lab/glmlib/allobj
+#                                       (code verbatim, relocations from the DLL's own .reloc; --check re-links at
+#                                       the DLL's addresses: IDENTICAL); dump_revision.sh dumps them with Ghidra
+#                                       (windows cspec: stdcall; types from gen_revision_protos.py, no DWARF);
+#                                       recover.py --revision (ghidra_clean --whole-frame) emits the C.
+#                       the gate        test/standalone/glm_skeletal.sh runs the lifted bytes as the oracle:
+#                                       api 28,000 comparisons 0 differences; 24,000 solver calls, row bookkeeping
+#                                       exact, values within 4.8e-7 (MSVC's x87 register allocation); the SDK's
+#                                       solver on the same joints 1.73 (the negative control); LP64 leg below.
+#                       UT2004          untouched: other names, other objects, never referenced by an SDK object,
+#                                       so an archive link does not pull them (see docs/STATE.md for the measured
+#                                       relink of UT2004's ut2004.bin); every existing product object byte-
+#                                       identical at i386, x86-64 and wasm32 (tools/product_object_ab.sh).
 # UNREAL-II-CONSUMER 2026-11-26 ★★ A SECOND GAME ENTERS CODE UT2004 NEVER DOES, AND FIVE DEFECTS CAME OUT OF IT.
 #                     Unreal II's native port (Linux 32/64, Android x86_64) links this product. Its engine and
 #                     its Golem ragdolls use MathEngine's own broadphase and stepper — McdSpaceAxisSortCreate,

@@ -16,7 +16,7 @@ import os
 __all__ = [
     'ROOT', 'REPO', 'MD', 'MD_INC', 'MD_SRC',
     'METOOLKIT_DIR', 'MT_INC', 'MT_LIB', 'MT_LIB_SUBDIR',
-    'AMD64_LIB', 'LAB_DIR', 'DUMP_DIR', 'OBJ_DIR', 'PROTOS',
+    'AMD64_LIB', 'LAB_DIR', 'DUMP_DIR', 'OBJ_DIR', 'PROTOS', 'REVISION_DIRS', 'SCRATCH',
     'OUT_SRC', 'OUT', 'BUILD', 'NDK_BIN', 'EMSDK', 'EMCC', 'LLVM_NM', 'includes',
     'ut2004', 'require_ut2004', 'require_metoolkit', 'require_lab',
     'require_emcc', 'require_llvm_nm',
@@ -69,6 +69,14 @@ AMD64_LIB = os.environ.get(
 LAB_DIR = os.environ.get('KD_LAB_DIR', os.path.join(REPO, 'lab'))
 DUMP_DIR = os.environ.get('KD_DUMP_DIR', os.path.join(LAB_DIR, 'out14'))
 OBJ_DIR = os.environ.get('KD_OBJ_DIR', os.path.join(LAB_DIR, 'allobj'))
+# Where the post-passes keep their probe files (`<SCRATCH>/kd_sizeof`, `kd_offsets`, ...). Each pass writes and
+# compiles fixed file names there, so two runs sharing one directory measure each other's probes: a second
+# checkout or a second worker sets KD_SCRATCH to a directory of its own.
+SCRATCH = os.environ.get('KD_SCRATCH', '/tmp')
+
+# Karma REVISIONS no shipped archive carries, each lifted out of a game DLL into a directory of its own:
+# <dir>/allobj (the lifted objects), <dir>/outglm1 (their Ghidra dump), <dir>/*.spec. tools/dump_revision.sh.
+REVISION_DIRS = [os.path.join(LAB_DIR, 'glmlib')]
 PROTOS = os.environ.get('KD_PROTOS', os.path.join(LAB_DIR, 'kd_protos11.h'))
 
 # Scratch. /tmp IS VOLATILE.

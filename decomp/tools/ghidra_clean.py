@@ -2756,6 +2756,29 @@ def fix_float_as_pointer(line, diag, ctx):
             # line count — stripping here made this rule silently decline on
             # exactly the wrapped statements it was extended to handle.
             return line[:m.end()] + 'KD_FBITS(' + raw + ')' + line[end:]
+    # A POINTER TO A SCALAR, LAST. MSVC reuses a stack slot across types more freely than gcc 3.2, and the
+    # revision lifted out of GlmLib.dll (lab/glmlib) parks a float in a slot Ghidra typed `MeReal *`:
+    #
+    #     local_13c = (MeReal *)(1.0 - fVar1);            <- fstps into the pointer's slot
+    #     fVar2 = (*(float *)&(local_13c)) * local_128 ...  <- and read back as float
+    #
+    # `(MeReal *)` is a pointer cast, but the filter above skips it for its scalar base, and it has to: the
+    # read on the next line is the same spelling, and wrapping its operand broke McdCylinder (above). What
+    # tells the two apart is the shape, not the type — a bit-reinterpretation READ is dereferenced (`*(` before
+    # the cast) and takes an address (`&` after it); the store converts a value. Tried only after every other
+    # cast on the line declined, so a line the rule already repaired is repaired exactly as before.
+    for m in PTR_CAST.finditer(line):
+        if m.group(1).replace('struct ', '') not in SCALAR_KEYWORDS:
+            continue
+        if line[:m.start()].rstrip().endswith('*'):
+            continue
+        end = scan_unary_forward(line, m.end())
+        if end is None or end <= m.end():
+            continue
+        raw = line[m.end():end]
+        if not raw.strip() or raw.lstrip().startswith(('KD_FBITS', '&')):
+            continue
+        return line[:m.end()] + 'KD_FBITS(' + raw + ')' + line[end:]
     return None
 
 fix_float_as_pointer.multiline = True
@@ -5847,6 +5870,92 @@ def type_float_sentinel_comparisons(obj, text):
     return ''.join(out), n, thresholds, doubles
 
 
+WHOLE_FRAME_DECL = re.compile(
+    r'^[ \t]+(?P<type>(?:struct\s+)?[A-Za-z_]\w*)[ \t]+(?P<stars>\**)(?P<name>[A-Za-z_]\w*)'
+    r'(?P<dims>(?:[ \t]*\[\d+\])*);[ \t]*\n', re.M)
+
+
+def materialise_whole_frame(text, locals_table):
+    r"""Every stack local of a function at its ORIGINAL frame offset, in one block — for MSVC code only.
+
+    The SDK's objects come with DWARF, so Ghidra declares each local with its source type and the C frame
+    is the source's. A revision lifted out of an MSVC release build (lab/glmlib, tools/extract_dll_revision.py)
+    has none, and MSVC packs its frame: one region holds a 4x4 matrix for the first quaternion and a 4x4
+    product later, and a matrix whose address goes to MeQuaternionFromTM is only ever touched element by
+    element before that. Ghidra then declares what it saw, piece by piece —
+
+        MeReal local_dc [4];  MeReal local_cc;  ...  MeReal local_a0;      <- one MeMatrix4
+        MeQuaternionFromTM(local_20,local_dc);                             <- reads 16 floats from local_dc
+
+    — and gcc lays the pieces out wherever it likes. It compiles, and it reads and writes a stranger's
+    stack: GlmLib's MdtBclAddSkeletal smashed its canary on its first call (test/standalone/glm_skeletal.sh).
+
+    WHAT MAKES THIS SAFE IS THAT THE LAYOUT IS READ, NOT INVENTED: every offset is Ghidra's own, from
+    `<object>.locals` (the symbol map, not the name), and the pieces then sit where the original put them,
+    so every walk from one into the next lands on the bytes the shipped code addressed. Arrays become
+    pointers into the block (`local_dc[i]` and a bare `local_dc` keep their meaning), scalars become the
+    lvalue at their offset. A POINTER-typed local is left where it was: its slot grows to eight bytes at LP64,
+    and at its i386 offset in the block it would overlap the next one. Declines a function where that would change a meaning — the address or the
+    size of an array taken (`&a`, `sizeof a`), or a declaration it cannot place.
+
+    Off unless ghidra_clean is given --whole-frame (recover.py --revision passes it): a gcc object's frame is
+    described by its DWARF, and this would trade that description for raw offsets.
+    """
+    if not locals_table:
+        return text, 0
+    out, n = [], 0
+    for fn, region in _split_definitions(text):
+        new = _whole_frame_one(fn, region, locals_table.get(fn, {})) if fn else None
+        out.append(new if new is not None else region)
+        n += 1 if new is not None else 0
+    return ''.join(out), n
+
+
+def _whole_frame_one(fn, region, locs):
+    stack = {nm: v for nm, v in locs.items() if v[0] < 0}
+    if not stack:
+        return None
+    body_at = region.find('{')
+    if body_at < 0:
+        return None
+    head, body = region[:body_at + 1], region[body_at + 1:]
+    lo = min(off for off, _, _ in stack.values())
+    hi = max(off + size for off, size, _ in stack.values())
+    placed, arrays, scalars = set(), [], []
+    def take(m):
+        name = m.group('name')
+        if name not in stack:
+            return m.group(0)
+        dims = re.findall(r'\[(\d+)\]', m.group('dims'))
+        if m.group('stars') and not dims:
+            # A POINTER STAYS AN ORDINARY LOCAL. Its slot is four bytes at i386 and eight at LP64, so at its i386
+            # offset in the block it would cover its neighbour; nothing walks into a pointer's slot from an
+            # array, and a float MSVC parks in it is read back through its own address (`*(float *)&p`).
+            placed.add(name)
+            return m.group(0)
+        k = stack[name][0] - lo
+        t = m.group('type') + ' ' + m.group('stars') if m.group('stars') else m.group('type')
+        (arrays if dims else scalars).append((name, t.strip(), dims, k))
+        placed.add(name)
+        return ''
+    body = WHOLE_FRAME_DECL.sub(take, body)
+    if placed != set(stack):
+        return None                                   # a local the dump does not declare as expected
+    for name, _, _, _ in arrays:
+        if re.search(r'&\s*' + name + r'\b|sizeof\s*\(?\s*' + name + r'\b', body):
+            return None
+    decls = [f'  char kd_frame[{hi - lo}] __attribute__((aligned(16)));   /* {fn}: offsets {lo}..{hi} */']
+    for name, t, dims, k in sorted(arrays, key=lambda a: a[3]):
+        if len(dims) == 1:
+            decls.append(f'  {t} *const {name} = ({t} *)(kd_frame + {k});')
+        else:
+            inner = ''.join(f'[{d}]' for d in dims[1:])
+            decls.append(f'  {t} (*const {name}){inner} = ({t} (*){inner})(kd_frame + {k});')
+    for name, t, _, k in scalars:
+        body = re.sub(r'(?<![\w.>])' + name + r'\b', f'(*({t} *)(kd_frame + {k}))', body)
+    return head + '\n' + '\n'.join(decls) + body
+
+
 def materialise_shifted_frame(text, obj, locals_table):
     r"""Give an alloca'd frame real storage, instead of a twelve-byte local.
 
@@ -8861,6 +8970,9 @@ def main():
     ap.add_argument('--metoolkit-include',
                     help='metoolkit include/ root; functions the headers define as '
                          'MeINLINE are dropped, since the header already supplies them')
+    ap.add_argument('--whole-frame', action='store_true',
+                    help='every stack local at its original frame offset (materialise_whole_frame): for a '
+                         'revision lifted out of an MSVC binary, which has no DWARF; recover.py --revision')
     ap.add_argument('--drop', action='append', default=[],
                     help='function to omit entirely (repeatable)')
     ap.add_argument('--cc', default='gcc',
@@ -9165,6 +9277,9 @@ def main():
     body_text, n_fltload = fix_float_load_of_int(args.object, body_text)
     body_text, n_frame = materialise_shifted_frame(
         body_text, args.object, read_ghidra_locals(args.input))
+    n_whole = 0
+    if args.whole_frame:
+        body_text, n_whole = materialise_whole_frame(body_text, read_ghidra_locals(args.input))
     # After materialise_shifted_frame, because the outgoing-argument area it
     # gives real storage to is spelled `kd_argslot_*` in its output and the
     # padding slots sit in exactly that area.
@@ -9320,6 +9435,8 @@ def main():
         print(f'  {n_intstore} float store(s) rendered as an int conversion')
     if n_frame:
         print(f'  {n_frame} alloca-shifted frame(s) given real storage')
+    if n_whole:
+        print(f'  {n_whole} function frame(s) laid out at their original offsets (--whole-frame)')
     if n_ftext:
         print(f'  {n_ftext} float expression site(s) repaired (spill rounding / '
               f'add-chain association)')

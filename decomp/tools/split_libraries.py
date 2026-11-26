@@ -141,13 +141,50 @@ def plan(srcdir, builddir):
     return rows
 
 
+def revision_library(stem):
+    """The library a REVISION object is laid out in — read off its spec (`library <Lib>`), because a
+    revision lifted out of a game DLL (lab/glmlib, tools/extract_dll_revision.py) is in no shipped archive
+    and `ar t` has nothing to say about it. MdtSkeletalGlm goes with MdtSkeletal (Mdt), its solver function
+    with MdtBclAddSkeletal (MdtBcl)."""
+    for d in kd_paths.REVISION_DIRS:
+        spec = os.path.join(d, stem + '.spec')
+        if os.path.isfile(spec):
+            for line in open(spec):
+                f = line.split('#', 1)[0].split()
+                if len(f) == 2 and f[0] == 'library':
+                    return f[1]
+            sys.exit('split_libraries: %s names no library' % spec)
+    return None
+
+
+def plan_revision(srcdir, builddir):
+    """[(library, source-path)] for a revision tree: every object its BUILD directory holds (recover.py --revision),
+    its source taken from srcdir — the post-passed tree, which also holds the SDK's sources when the passes ran on
+    a merged copy (test/standalone/revision_passes.sh) — and laid out in its spec's library."""
+    rows = []
+    objs = sorted(glob.glob(os.path.join(builddir, '*.o')))
+    if not objs:
+        sys.exit('split_libraries: %s holds no revision object' % builddir)
+    for o in objs:
+        stem = os.path.basename(o)[:-2]
+        c = os.path.join(srcdir, stem + '.c')
+        if not os.path.isfile(c):
+            sys.exit('split_libraries: no source for revision object %s in %s' % (stem, srcdir))
+        lib = revision_library(stem)
+        if not lib:
+            sys.exit('split_libraries: %s is in no revision spec (%s)' % (stem, ', '.join(kd_paths.REVISION_DIRS)))
+        rows.append((lib, c))
+    return rows
+
+
 def write_map(rows):
     libs = {}
     for lib, path in rows:
         libs.setdefault(lib, []).append(os.path.basename(path))
     with open(MAP_FILE, 'w') as f:
-        f.write('# object -> library, read off metoolkit/lib.rel/linux_single_gcc3.2/*.a\n'
-                '# by decomp/tools/split_libraries.py. Do not hand-edit; regenerate.\n')
+        f.write('# object -> library, read off metoolkit/lib.rel/linux_single_gcc3.2/*.a (a revision lifted\n'
+                '# out of a game DLL: off its lab/<dir>/<object>.spec) by decomp/tools/split_libraries.py.\n'
+                '# Do not hand-edit; regenerate.\n')
         for lib in sorted(libs):
             for src in sorted(libs[lib]):
                 f.write('%-22s %s\n' % (lib, src))
@@ -193,11 +230,18 @@ def main():
 
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not args:
-        sys.exit('usage: split_libraries.py <src-dir> [build-dir] [--check|--map]\n'
+        sys.exit('usage: split_libraries.py <src-dir> [build-dir] [--revision=<src>:<build>] [--check|--map]\n'
                  '  src-dir   the post-passed recovery, e.g. /tmp/kd_lp64/allobj\n'
                  '  build-dir which of those compiled (default: %s)' % kd_paths.BUILD)
     builddir = args[1] if len(args) > 1 else kd_paths.BUILD
     rows = plan(args[0], builddir)
+    # --revision=<src-dir>:<build-dir>, repeatable: a revision tree (recover.py --revision) laid out beside
+    # the SDK's. Without it the product's revision sources read as EXTRA in --check, by design: a split that
+    # forgot the revision must not pass.
+    for a in sys.argv[1:]:
+        if a.startswith('--revision='):
+            src, _, bld = a[len('--revision='):].partition(':')
+            rows += plan_revision(src, bld)
 
     if '--check' in sys.argv:
         bad = layout(rows, check=True)

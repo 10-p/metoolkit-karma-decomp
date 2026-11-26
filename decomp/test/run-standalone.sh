@@ -26,6 +26,7 @@ kd_require_metoolkit || exit 2
 
 SRC="${KD_OUT_SRC}/allobj"
 LP64="${KD_LP64:-/tmp/kd_lp64}/allobj"
+LP64_REV="${KD_LP64_REV:-/tmp/kd_lp64_rev}/allobj"     # the revision tree after revision_passes.sh
 pass=0; fail=0; skip=0
 FAILED=""
 
@@ -77,9 +78,11 @@ echo "  metoolkit  $METOOLKIT_DIR"
 echo "  lab        $KD_LAB_DIR"
 
 # --- the product is what the checked-in tree says it is ---------------------
-if [ -d "$LP64" ]; then
+if [ -d "$LP64" ] && [ -d "$LP64_REV" ]; then
     run split-libraries "the shipped tree is what the generator would produce" -- \
-        python3 "$KD_ROOT/tools/split_libraries.py" "$LP64" --check
+        python3 "$KD_ROOT/tools/split_libraries.py" "$LP64" --check --revision="$LP64_REV:$KD_BUILD_REV"
+elif [ -d "$LP64" ]; then
+    skipped split-libraries "no post-passed revision tree at $LP64_REV — recover.py --revision, then revision_passes.sh"
 else
     skipped split-libraries "no post-passed tree at $LP64 — run lp64_pipeline.sh"
 fi
@@ -173,14 +176,14 @@ else
     # including [ diverg]. This project quoted it as bit-identity once and a
     # bisect had to catch it. check_substitute reads both, separately.
     for scene in scene_chain scene_boxes_on_plane scene_ragdoll; do
-        log="/tmp/kd_sub_$scene.log"
+        log="${KD_SCRATCH:-/tmp}/kd_sub_$scene.log"
         "$KD_T_STD/substitute_test.sh" "$KD_BUILD" "$KD_MT_LIB" \
             "$KD_T_STD/$scene.c" > "$log" 2>&1
         run "substitute:$scene" "swap each object into a scene and diff the trajectory" -- \
             check_substitute "$scene" "$log"
     done
 
-    dtlog=/tmp/kd_difftest.log
+    dtlog="${KD_SCRATCH:-/tmp}/kd_difftest.log"
     "$KD_T_STD/difftest_pair.sh" "$KD_BUILD" "$METOOLKIT_DIR" > "$dtlog" 2>&1
     run difftest "drive each interaction over 200k randomised transforms" -- \
         check_difftest "$dtlog"
@@ -215,6 +218,14 @@ run float-sentinel "every float-sentinel comparison at the sentinel, against the
 # STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS, STRUCTOR-THIS-ALONE, WASM-CODE-CALLS).
 run mcdspace-lp64 "McdSpace's whole life at LP64, i386 and wasm32, against the shipped library" -- \
     "$KD_T_STD/mcdspace_lp64.sh"
+
+# Unreal II's GlmLib.dll links its own revision of the skeletal joint (sin and cos of each half limit angle),
+# recovered beside the SDK's as MdtSkeletalGlm. No gcc object is its yardstick; the DLL's code is: the lifted
+# bytes (lab/glmlib/allobj) run beside the recovered C, every API call bit for bit, every solver call's rows
+# within what MSVC's x87 register allocation leaves, and the SDK's cos-only solver as the negative control
+# (proven.txt SKELETAL-GLM-REVISION).
+run glm-skeletal "GlmLib.dll's skeletal joint against the DLL's own code, i386" -- \
+    "$KD_T_STD/glm_skeletal.sh"
 
 # --- summary ----------------------------------------------------------------
 printf '\n\033[1m== run-standalone ==\033[0m\n'

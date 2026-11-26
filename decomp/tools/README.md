@@ -103,6 +103,82 @@ object being laid out, which is where the check lives.
 
 ---
 
+## A REVISION no archive carries — GlmLib.dll's skeletal joint (`lab/glmlib`)
+
+Unreal II's GlmLib.dll links its own revision of `MdtSkeletal` (the sine AND cosine of each half limit angle;
+every SDK build here keeps the cosine) and of its solver function `MdtBclAddSkeletal`. They are recovered beside
+the SDK's as `MdtSkeletalGlm` / `MdtBclAddSkeletalGlm` (`metoolkit_decomp/include/MdtSkeletalGlm.h`), through the
+same generator, from a front end of their own. The SDK's 145 objects never see any of it: other names, other
+objects, a tree of their own (`KD_OUT_SRC_REV`, `KD_BUILD_REV`), post-passed beside the SDK's
+(`test/standalone/revision_passes.sh`).
+
+```bash
+# front end (once; the committed lab/glmlib is its output). Needs the game's System/GlmLib.dll for steps 1-2.
+KD_GLMLIB_DLL=<Unreal II>/System/GlmLib.dll GHIDRA_HOME=<ghidra 12.1.3> decomp/tools/dump_revision.sh
+# generator: the same recover.py, with --revision (every frame at its original offsets, below)
+python3 decomp/tools/recover.py --revision --dump-dir lab/glmlib/outglm1 --obj-dir lab/glmlib/allobj \
+        --out-dir $KD_OUT_SRC_REV --build-dir $KD_BUILD_REV --protos lab/kd_protos11.h
+# every post-pass + the i386 acceptance, on a copy merged with the SDK's raw tree (the passes check themselves
+# against the corpus), no scenes; the SDK's sources of that run must equal the SDK tree's own (KD_LP64)
+KD_LP64_REV=<rev lp64 tree> decomp/test/standalone/revision_passes.sh
+# the product: both trees
+python3 decomp/tools/split_libraries.py <lp64 tree>/allobj --revision=<rev lp64 tree>/allobj:$KD_BUILD_REV
+```
+
+### `extract_dll_revision.py` — the DLL's code bytes as the ELF object the pipeline reads
+
+```bash
+python3 decomp/tools/extract_dll_revision.py lab/glmlib/MdtSkeletalGlm.spec <GlmLib.dll> -o lab/glmlib/allobj/MdtSkeletalGlm.o
+python3 decomp/tools/extract_dll_revision.py lab/glmlib/MdtSkeletalGlm.spec <GlmLib.dll> --check lab/glmlib/allobj/MdtSkeletalGlm.o
+#   -> 22 function(s), 614 bytes, 19 relocation(s): 2 constant(s): IDENTICAL to the DLL
+```
+
+The spec names each function (address, size, name), each address the code calls or stores (`import`), the
+prototypes Ghidra needs that no public header has (`proto`) and the product library (`library`). Relocations are
+READ: absolute words from the DLL's own base-relocation table, calls and jumps out of a function from the
+decoding; a target that is none of a lifted function, an import or read-only data stops the tool. `--check`
+re-links the object at the DLL's addresses and compares every byte (a flipped byte reads MISMATCH, exit 1).
+
+### `gen_revision_protos.py` — the types, since an MSVC release build has no DWARF
+
+```bash
+python3 decomp/tools/gen_revision_protos.py lab/glmlib/*.spec -o lab/glmlib/kd_protos_glm1.h
+```
+
+metoolkit's headers and `MdtSkeletalGlm.h` preprocessed for WIN32 (MEAPI = `__stdcall`, which the lifted code
+is), header function bodies dropped (Ghidra's parser keeps nothing after the first it rejects), each spec
+`proto` replacing the header's declaration of that name — `MeQuaternionFromTM`'s `MeVector4`/`MeMatrix4`
+parameters read as 80 bytes of stack arguments to Ghidra, and every frame access after the call went wrong.
+A parameter typed `MdtSkeletalGlm *` is what names `j->sin_half_cone_limit_angle_1` in the dump.
+
+### `dump_revision.sh`, `gscripts/KarmaX87Intrinsics.java` — the Ghidra side
+
+The import uses `-processor x86:LE:32:default -cspec windows`: the gcc compiler spec has no `__stdcall`, so a
+callee popping its arguments read as a stack leak (`unaff_EBX`, `in_stack_...`) after every call.
+`KarmaX87Intrinsics.java` gives MSVC's `_CIasin` its argument and result in ST0 (kd_compat.h maps it to `asin`).
+The script refuses a dump with an unaccounted register or stack slot in it. Its output (`lab/glmlib/outglm1`)
+pairs with `kd_protos_glm1.h`; the GENERATOR is still given `kd_protos11.h` (`--protos`), whose flat prototypes
+are what the prelude declares the SDK functions the revision calls with.
+
+### `ghidra_clean.py --whole-frame` (`recover.py --revision`) — every stack local at its original offset
+
+MSVC packs a frame by lifetime: GlmLib's `MdtBclAddSkeletal` keeps a `MeMatrix4` for `MeQuaternionFromTM` in a
+region it later reuses, and Ghidra, without DWARF, declares what it saw piece by piece (`MeReal local_dc [4];
+MeReal local_cc; ...`). gcc lays the pieces out as it likes, and the recovered function smashed its stack canary
+on its first call. `materialise_whole_frame` puts every local Ghidra's `.locals` names at that offset in one
+block, so a walk from one piece into the next lands where the shipped code's did. Off for the SDK's objects,
+whose frames their DWARF describes.
+
+### `product_object_ab.sh` — every product object of two trees, byte for byte, at every width
+
+```bash
+decomp/tools/product_object_ab.sh <base repo>            # e.g. a checkout of main; candidate: this tree
+```
+
+Each source of the base's `library-map.txt` against the base's headers and against the candidate's (its own copy
+of the source if it has one), gcc -m32 and -m64 -O2 -g0, emcc -O2 -g0 and -O3 -g0 -pthread -DNO_SSE_SUPPORT=1,
+the product's flags, paths mapped away. The measurement behind "no existing object changed".
+
 ## The pipeline — run these to have anything at all
 
 ### `recover.py` — drives everything and classifies the result

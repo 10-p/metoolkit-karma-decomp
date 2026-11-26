@@ -251,6 +251,10 @@ def main():
     ap.add_argument('--protos', default=kd_paths.PROTOS,
                     help='kd_protos.h — gives C++-mangled imports real signatures. '
                          '⚠ PAIRS WITH --dump-dir (default: lab/kd_protos11.h)')
+    ap.add_argument('--revision', action='store_true',
+                    help='the objects are a Karma revision lifted out of an MSVC binary (lab/glmlib, '
+                         'tools/dump_revision.sh): no DWARF, so ghidra_clean lays each frame out at the '
+                         "original's offsets (--whole-frame)")
     args = ap.parse_args()
 
     here = os.path.dirname(os.path.abspath(__file__))
@@ -570,7 +574,8 @@ def main():
                 + (['--protos', args.protos] if args.protos else [])
                 # `--cflag=-m32`, not `--cflag -m32`: argparse reads a value
                 # that starts with `-` as the next option and bails out.
-                + [f'--cflag={f}' for f in cflags] + drops)
+                + [f'--cflag={f}' for f in cflags] + drops
+                + (['--whole-frame'] if args.revision else []))
         if r.returncode != 0:
             rows.append((archive, base, 'FAIL', 'clean: ' + tool_error(r.stderr)))
             counts['FAIL'] += 1

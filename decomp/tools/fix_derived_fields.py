@@ -57,7 +57,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_derived'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_derived')
 
 # The base struct whose fields Ghidra indexes past. Only `_McdGeometry` occurs
 # in this corpus; the shape is general and the table is the place to add more.

@@ -58,7 +58,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kd_paths                                             # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_listwalk'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_listwalk')
 
 CFLAGS = ['-m32', '-O2', '-fno-pic', '-fno-strict-aliasing', '-std=gnu99',
           '-w', '-Wno-int-conversion', '-Wno-incompatible-pointer-types',

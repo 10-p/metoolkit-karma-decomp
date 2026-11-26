@@ -74,7 +74,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_frameslots'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_frameslots')
 
 BANNER = re.compile(r'(?m)^/\* ---- (\S+)')
 # Ghidra's own naming for a stack local: `aiStack_9cb0`, `fStackY_140`.

@@ -18,6 +18,19 @@ is sensitive to the Ghidra version (`ghidra_12.1.3_PUBLIC`).
 | `kd_protos11.h` | the prototype header handed **to** Ghidra so it types call sites correctly | `recover.py --protos` |
 | `gscripts/` | the four Ghidra headless scripts that produced the dumps: `DumpDecomp.java`, `EnableParamID.java`, `ParseKarmaHeaders.java`, `TryStyles.java` | regenerating a dump |
 
+## `glmlib/` — a Karma revision no archive carries, lifted out of Unreal II's GlmLib.dll
+
+| path | what it is | consumed by |
+|---|---|---|
+| `glmlib/*.spec` | what to lift: each function's address, size and name, what it calls, Ghidra prototypes, the product library | `extract_dll_revision.py`, `gen_revision_protos.py`, `split_libraries.py` |
+| `glmlib/allobj/` | **2 lifted `.o`** — GlmLib.dll's `MdtSkeletal` revision and its solver function, the DLL's code bytes verbatim with their relocations (round-tripped against the DLL: `extract_dll_revision.py --check`) | `recover.py --revision --obj-dir`, `test/standalone/glm_skeletal.sh` (the oracle) |
+| `glmlib/kd_protos_glm1.h` | the header Ghidra typed them with (generated; MSVC kept no DWARF) | the dump only |
+| `glmlib/outglm1/` | their Ghidra dump (windows compiler spec) | `recover.py --revision --dump-dir` |
+
+Made by `decomp/tools/dump_revision.sh` (with `KD_GLMLIB_DLL` set it re-lifts from the game's DLL, which is not in
+this repository; without it, it re-dumps the committed objects). `outglm1` pairs with `kd_protos_glm1.h` as `out14`
+does with `kd_protos11.h`.
+
 ## ⚠ `out14` and `kd_protos11.h` go together
 
 Mixing either with an older pair gets `McdSpace` wrong **in opposite directions** — see

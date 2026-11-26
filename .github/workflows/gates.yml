@@ -114,8 +114,19 @@ jobs:
       - name: LP64 pipeline + i386 acceptance
         run: ./decomp/test/standalone/lp64_pipeline.sh
 
+      # Unreal II's GlmLib.dll skeletal joint (lab/glmlib), recovered beside the SDK's in a tree of its own:
+      # the same generator (--revision), every post-pass and the i386 acceptance on a copy merged with the SDK's
+      # raw tree, no scenes.
+      - name: Recover the revisions (lab/glmlib) + their post-passes
+        run: |
+          python3 decomp/tools/recover.py --revision \
+            --dump-dir lab/glmlib/outglm1 --obj-dir lab/glmlib/allobj --protos lab/kd_protos11.h \
+            --out-dir /tmp/kd_out_rev --build-dir /tmp/kd_build_rev
+          KD_OUT_SRC=/tmp/kd_out KD_BUILD=/tmp/kd_build KD_OUT_SRC_REV=/tmp/kd_out_rev KD_BUILD_REV=/tmp/kd_build_rev \
+            KD_LP64=/tmp/kd_lp64 KD_LP64_REV=/tmp/kd_lp64_rev ./decomp/test/standalone/revision_passes.sh
+
       - name: The product is what the generator produces
-        run: python3 decomp/tools/split_libraries.py /tmp/kd_lp64/allobj --check
+        run: python3 decomp/tools/split_libraries.py /tmp/kd_lp64/allobj --check --revision=/tmp/kd_lp64_rev/allobj:/tmp/kd_build_rev
 
       # With KD_NDK set above, ptrwidth_check runs here rather than skipping.
       #

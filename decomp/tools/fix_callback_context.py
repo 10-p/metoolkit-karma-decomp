@@ -96,7 +96,7 @@ import kd_paths                                             # noqa: E402
 import fix_literal_offsets as flo                           # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_cbctx'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_cbctx')
 CFLAGS = ['-m32', '-O2', '-fno-pic', '-fno-strict-aliasing', '-std=gnu99',
           '-w', '-Wno-int-conversion', '-Wno-incompatible-pointer-types', '-DLINUX']
 HEAD = ('#include "%s/include/kd_compat.h"\n#include "%s/include/kd_karma.h"\n'

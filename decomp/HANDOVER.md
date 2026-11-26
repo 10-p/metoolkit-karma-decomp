@@ -1398,6 +1398,12 @@ python3 tools/spill_scan.py /tmp/kd_out/allobj /tmp/kd_build lab/allobj
 # LP64-CXSMALLSORT-RECORDS, STRUCTOR-THIS-ALONE, WASM-CODE-CALLS.
 ./test/standalone/mcdspace_lp64.sh
 
+# GlmLib.dll's skeletal joint (Unreal II), the revision recovered beside the SDK's as MdtSkeletalGlm: no gcc object
+# is its yardstick, the DLL's own code is — the lifted bytes run beside the recovered C (api bit for bit, every
+# solver call's rows, the SDK's cos-only solver as the negative control), plus its LP64 trajectory against its
+# i386 one. Its tree is recovered apart (recover.py --revision; tools/README.md "A REVISION").
+./test/standalone/glm_skeletal.sh
+
 # and CHECK 2, the deliverable: a metoolkit with NO shipped member in it. §12.
 ./test/standalone/make_dropin_metoolkit.sh /tmp/kd_build ../metoolkit \
         $UT2004_RUN_DIR/dropin-metoolkit

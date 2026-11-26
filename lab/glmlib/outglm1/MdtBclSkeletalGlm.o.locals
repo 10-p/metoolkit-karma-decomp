@@ -1,0 +1,48 @@
+# function,name,stackoff,hexoff,size,type
+MdtBclAddSkeletalGlm,clist,4,00000004,4,MdtKeaConstraints *
+MdtBclAddSkeletalGlm,constraint,8,00000008,4,MdtSkeletalGlm *
+MdtBclAddSkeletalGlm,tlist,12,0000000c,4,MdtKeaTransformation *
+MdtBclAddSkeletalGlm,blist,16,00000010,4,MdtKeaBody * *
+MdtBclAddSkeletalGlm,params,20,00000014,4,MdtBclSolverParameters *
+MdtBclAddSkeletalGlm,local_160,-352,fffffea0,4,int
+MdtBclAddSkeletalGlm,local_148,-328,fffffeb8,12,float[3]
+MdtBclAddSkeletalGlm,local_13c,-316,fffffec4,4,MeReal *
+MdtBclAddSkeletalGlm,local_138,-312,fffffec8,4,MeReal *
+MdtBclAddSkeletalGlm,local_134,-308,fffffecc,4,MeReal *
+MdtBclAddSkeletalGlm,local_130,-304,fffffed0,4,MeReal *
+MdtBclAddSkeletalGlm,local_12c,-300,fffffed4,4,float
+MdtBclAddSkeletalGlm,local_128,-296,fffffed8,4,float
+MdtBclAddSkeletalGlm,local_11c,-284,fffffee4,16,float[4]
+MdtBclAddSkeletalGlm,local_10c,-268,fffffef4,4,float
+MdtBclAddSkeletalGlm,local_108,-264,fffffef8,4,float
+MdtBclAddSkeletalGlm,local_104,-260,fffffefc,4,float
+MdtBclAddSkeletalGlm,local_100,-256,ffffff00,4,float
+MdtBclAddSkeletalGlm,local_fc,-252,ffffff04,4,float
+MdtBclAddSkeletalGlm,local_f8,-248,ffffff08,4,float
+MdtBclAddSkeletalGlm,local_f4,-244,ffffff0c,4,float
+MdtBclAddSkeletalGlm,local_f0,-240,ffffff10,4,float
+MdtBclAddSkeletalGlm,local_ec,-236,ffffff14,4,float
+MdtBclAddSkeletalGlm,local_e8,-232,ffffff18,4,float
+MdtBclAddSkeletalGlm,local_e4,-228,ffffff1c,4,float
+MdtBclAddSkeletalGlm,local_e0,-224,ffffff20,4,float
+MdtBclAddSkeletalGlm,local_dc,-220,ffffff24,16,MeReal[4]
+MdtBclAddSkeletalGlm,local_cc,-204,ffffff34,4,MeReal
+MdtBclAddSkeletalGlm,local_c8,-200,ffffff38,4,MeReal
+MdtBclAddSkeletalGlm,local_c4,-196,ffffff3c,4,MeReal
+MdtBclAddSkeletalGlm,local_c0,-192,ffffff40,4,MeReal
+MdtBclAddSkeletalGlm,local_bc,-188,ffffff44,4,MeReal
+MdtBclAddSkeletalGlm,local_b8,-184,ffffff48,4,MeReal
+MdtBclAddSkeletalGlm,local_b4,-180,ffffff4c,4,MeReal
+MdtBclAddSkeletalGlm,local_b0,-176,ffffff50,4,MeReal
+MdtBclAddSkeletalGlm,local_ac,-172,ffffff54,4,MeReal
+MdtBclAddSkeletalGlm,local_a8,-168,ffffff58,4,MeReal
+MdtBclAddSkeletalGlm,local_a4,-164,ffffff5c,4,MeReal
+MdtBclAddSkeletalGlm,local_a0,-160,ffffff60,4,MeReal
+MdtBclAddSkeletalGlm,local_9c,-156,ffffff64,24,float[6]
+MdtBclAddSkeletalGlm,local_84,-132,ffffff7c,4,float
+MdtBclAddSkeletalGlm,local_78,-120,ffffff88,4,float
+MdtBclAddSkeletalGlm,local_30,-48,ffffffd0,12,MeReal[3]
+MdtBclAddSkeletalGlm,local_20,-32,ffffffe0,16,MeReal[4]
+MdtBclAddSkeletalGlm,local_10,-16,fffffff0,16,MeReal[4]
+MdtBclAddSkeletalGlm,afStack_6c,-108,ffffff94,60,float[15]
+MdtBclAddSkeletalGlm,fStack_24,-36,ffffffdc,4,float

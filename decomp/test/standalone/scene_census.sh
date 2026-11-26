@@ -108,7 +108,7 @@ gcc -m32 -O2 -DLINUX -no-pie $IFLAGS -o "$WORK/baseline" "$SCENE" \
     -Wl,--start-group "$BASELIB"/*.a -Wl,--end-group -lstdc++ -lm 2>/dev/null \
     && "$WORK/baseline" > "$WORK/baseline.csv" 2>/dev/null
 
-OUT="${KD_INSTR_OUT:-/tmp/kd_instr.txt}"
+OUT="${KD_INSTR_OUT:-${KD_SCRATCH:-/tmp}/kd_instr.txt}"
 rm -f "$OUT"
 KD_INSTR_OUT="$OUT" timeout 300 "$WORK/t" > "$WORK/t.csv" 2>"$WORK/t.err"
 rc=$?

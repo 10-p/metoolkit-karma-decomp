@@ -74,7 +74,7 @@ import kd_paths                                             # noqa: E402
 # kd_types.h — the three headers every recovered source includes, and the
 # ones the size/offset probes below have to see to measure anything.
 HERE = kd_paths.MD
-WORK = '/tmp/kd_wordloop'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_wordloop')
 
 # for (V = COUNT; V != 0; V = V - 1) { P->F1... = ...; P = (T *)&P->F2...; }
 #

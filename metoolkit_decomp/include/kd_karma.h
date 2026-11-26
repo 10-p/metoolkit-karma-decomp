@@ -130,6 +130,12 @@
  * file is unusable standalone and fine here. */
 #include <McdMessage.h>
 
+/* Not one of metoolkit's headers: the second revision of the skeletal joint, the one Unreal II's GlmLib.dll
+ * links (sin and cos of each half limit angle), recovered beside the SDK's MdtSkeletal. Its objects
+ * (MdtSkeletalGlm, MdtBclSkeletalGlm) are generated like the rest and need its types; it only declares, so
+ * every other object compiles to the same bytes with it (decomp/docs/STATE.md, 2026-11-26 GlmLib). */
+#include "MdtSkeletalGlm.h"
+
 /* Excluded: these do not compile at all.
  *   McdCone.h           references an McdConeID the SDK never defines — cone
  *                       geometry appears to have been dropped before release.

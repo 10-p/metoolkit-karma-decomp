@@ -251,6 +251,12 @@ typedef uintptr_t           kd_uptr;
 ------------------------------------------------------------------------- */
 typedef double              longdouble;
 
+/* The same x87 register value under its other Ghidra name. A dump made with the WINDOWS compiler spec (the
+   revisions lifted out of MSVC binaries, lab/glmlib: decomp/tools/dump_revision.sh) prints it `float10`,
+   because MSVC's `long double` is 8 bytes and the 80-bit register type keeps its raw name there. Same value,
+   same decision. */
+typedef double              float10;
+
 /* ---- Ghidra helper macros --------------------------------------------- */
 #ifndef ABS
 #  define ABS(x)   fabsf(x)
@@ -363,6 +369,12 @@ static __inline float kd_f32_(float x) { volatile float t = x; return t; }
 #define f2xm1(x)       (exp2(x) - 1.0)
 #define fyl2x(y, x)    ((y) * log2(x))
 #define frndint(x)     rint(x)
+
+/* MSVC's x87 run-time intrinsics, called by the code lifted out of MSVC binaries (decomp/tools/
+   extract_dll_revision.py). MSVC compiles asin(x) to `call __CIasin` with x in ST0 and the result in ST0;
+   KarmaX87Intrinsics.java gives the call that convention, so the dump reads `_CIasin(x)`, which is the double
+   asin of the C library. Listed in gen_prelude.py's IGNORED_IMPORTS: run time, not MathEngine's. */
+#define _CIasin(x)     asin(x)
 
 /* Ghidra's NaN TEST is `NAN(x)`, which collides with C99's NAN constant —
    `(0.0f/0.0f)(x)` fails with "called object is not a function". It also emits

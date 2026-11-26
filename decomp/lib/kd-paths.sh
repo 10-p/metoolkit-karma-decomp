@@ -101,7 +101,11 @@ export KD_LAB_DIR KD_DUMP_DIR KD_OBJ_DIR KD_PROTOS
 # ---------------------------------------------------------------------------
 KD_OUT_SRC="${KD_OUT_SRC:-/tmp/kd_out}"    # raw recover.py output
 KD_BUILD="${KD_BUILD:-/tmp/kd_build}"      # the i386 .o baseline
-export KD_OUT_SRC KD_BUILD
+# The revisions lifted out of game DLLs (lab/glmlib: recover.py --revision) are a tree of their own, beside
+# the SDK's, so nothing that gates the SDK's 145 objects sees two objects it has no shipped counterpart for.
+KD_OUT_SRC_REV="${KD_OUT_SRC_REV:-/tmp/kd_out_rev}"    # raw recover.py --revision output
+KD_BUILD_REV="${KD_BUILD_REV:-/tmp/kd_build_rev}"      # its i386 objects
+export KD_OUT_SRC KD_BUILD KD_OUT_SRC_REV KD_BUILD_REV
 
 # ---------------------------------------------------------------------------
 # The Android NDK's llvm bin/, for the aarch64 pointer-width checks. A real

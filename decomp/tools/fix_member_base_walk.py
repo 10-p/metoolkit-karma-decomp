@@ -68,7 +68,7 @@ import fix_literal_offsets as flo                           # noqa: E402
 import fix_narrow_loads as fnl                              # noqa: E402
 
 HERE = kd_paths.MD
-WORK = '/tmp/kd_memberbase'
+WORK = os.path.join(kd_paths.SCRATCH, 'kd_memberbase')
 
 CFLAGS = ['-m32', '-O2', '-fno-pic', '-fno-strict-aliasing', '-std=gnu99',
           '-w', '-Wno-int-conversion', '-Wno-incompatible-pointer-types',

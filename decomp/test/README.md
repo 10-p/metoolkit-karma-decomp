@@ -759,6 +759,53 @@ differences — aggregate-miss (c32, c64), the four McdSpace misses (c32), simpl
 c64), boxbox-giant and sphylbox-giant (c32, c64); after **PASS**, 0 differences, the five McdSpace
 cases at LP64 reported as not run.
 
+### `glm_skeletal.sh` — GlmLib.dll's skeletal joint against the DLL's own code (i386)
+
+```bash
+./test/standalone/glm_skeletal.sh                                     # the product tree, ~2 min
+KD_GLM_SRC=$KD_OUT_SRC_REV/allobj ./test/standalone/glm_skeletal.sh   # the revision from a recover.py tree
+./test/standalone/glm_skeletal.sh api|recovered|self|sdk|trajectory|lp64   # one arm; KD_GLM_STEPS=, KD_GLM_CW=
+KD_GLM_VERBOSE=20 ./test/standalone/glm_skeletal.sh recovered         # the first differing words
+```
+
+The revision Unreal II's GlmLib.dll links (`MdtSkeletalGlm`, `../tools/README.md` "A REVISION") has no gcc
+object to be byte-identical to, so its yardstick is the DLL's code: `lab/glmlib/allobj/*.o` are those bytes,
+prefixed `glm_` here, called `__attribute__((stdcall))`, their imports given stdcall thunks onto the recovered
+cdecl functions (the stack realigned to 16), MSVC's x87 control word (0x027f) for every arm. Verdicts:
+
+```
+api         every API function, 2000 random joints: the revision's fields, the header fields Create sets, every
+            getter's result — 0 differences, BIT FOR BIT
+recovered   10 joints of every cone/twist option, hard and soft limits, 4 scenes x 600 steps; each bclFunction a
+            shadow running GlmLib's solver and the recovered one on the same list, GlmLib's rows kept. The row
+            bookkeeping (counters, Jsize/Jofs/Jbody, the partition counts) exact, the values within VALUE_BOUND
+self        the control: GlmLib's solver against itself through the same shadow — 0
+sdk         the NEGATIVE control: the SDK's cos-only MdtBclAddSkeletal on SDK joints set up the same way — must
+            exceed the bound, or the gate could not see the revision
+trajectory  informative: each solver alone over the run, against GlmLib's (the SDK's for scale)
+lp64        no oracle (32-bit code): the recovered revision alone, built at x86-64 and at i386 SSE from the same
+            product, the four scenes' trajectory hashes BIT-IDENTICAL. Its negative control: the frame with the
+            pointer locals left at their i386 offsets crashes the 64-bit scene
+```
+
+⚠ The values are not bit-identical and cannot be: MSVC keeps 53-bit intermediates in x87 registers where the
+recovered C, compiled by gcc, rounds them (and kd_compat.h's `SQRT` is `sqrtf`, where MSVC's `fsqrt` stayed in the
+register). Measured 2026-11-26: 9,616 of the words written differ, by at most 4.8e-7 on entries of order 1, none
+of them in the bookkeeping; the SDK's solver is off by 1.73 on the same joints. A chain is chaotic, so over 600
+steps the recovered solver's trajectory ends 0.04 from GlmLib's and the SDK's 0.85.
+
+### `revision_passes.sh` — the revision tree's post-passes, run with the corpus they were written for
+
+```bash
+KD_OUT_SRC_REV=... KD_BUILD_REV=... KD_LP64_REV=... ./test/standalone/revision_passes.sh   # + the SDK's KD_OUT_SRC, KD_BUILD, KD_LP64
+```
+
+The two revision objects (recover.py --revision) and the SDK's raw recovery, merged on a copy, through
+`lp64_pipeline.sh` with `KD_PASSES_ONLY=1`: every post-pass, the i386 acceptance over all 147, no scenes. Several
+passes check themselves against the corpus (fix_vtable_offsets refuses a tree with no vtable address point), so a
+tree of two objects is not one they can run on. The SDK's sources of that run must equal the SDK tree's own run
+(`KD_LP64`): the revision may not move a pass's answer for any other object.
+
 ### `mcdspace_lp64.sh` — McdSpace's whole life, at LP64 and i386, against the SHIPPED library
 
 ```bash

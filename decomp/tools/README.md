@@ -178,6 +178,36 @@ python3 -c 'import sys; sys.path.insert(0, "tools"); import ghidra_clean as g; \
 #   -> (0, 0, 0) on the repaired tree: nothing left to rewrite
 ```
 
+**A constructor or destructor variant is its own function, under its own name.** gcc emits D2, D1 and
+D0 (base, complete-object, deleting) — and C2/C1 — as separate bodies that c++filt and Ghidra's banner
+call by one name. Keeping "the largest body per name" kept only `CxSmallSort`'s DELETING destructor, and
+`gen_vtables` put it in both destructor slots; slot 0 is the complete-object one, which
+`CxSmallSort::Delete` calls before freeing the object itself, so every `McdSpaceDestroy` freed the space
+twice. `main()` now pairs the dump's same-named bodies with the object's variants in address order where
+their counts agree (the dump is in address order), checks the pairing (operator delete in the deleting
+variant and nowhere else), and emits each under `gen_vtables.structor_variants`' name and its own mangled
+symbol; the variant that always had the plain name keeps it. `function_extents` lists an emitted variant
+under that name, so the per-function relocation lookups find it. Corpus-wide one object has variants:
+`CxSmallSort` (D1 and D2 now emitted; its C2 is dumped under another name and stays as it was).
+`../proven.txt` STRUCTOR-VARIANTS.
+
+**An alloca's size variable defines the block only while it still holds the size.**
+`materialise_alloca_frame`'s bare defining-use rule (`x = y + negVar;`, `&` optional because an array
+decays without one) also matches plain index arithmetic, and Ghidra reuses names: `MdtUpdatePartitions`
+sizes its first block with `iVar16` and later counts a loop with it, so `ppMVar2 = addedConstraints +
+iVar16` became a second alloca — the remainder of the flag-clearing loop wrote through an uninitialised
+stack word and left a constraint flagged. The rule now refuses a site past the end of the variable's
+textual live range (its first assignment after the size assignment). Corpus-wide that changes the one line.
+⚠ A start bound (refusing sites before the size assignment too) would also move `MeAssetDBXMLOutput_1_0`'s
+`KaFileWriteXML_1_0`, and leave it no better: that writer is recorded open in `../docs/STATE.md`
+(2026-11-26). `../proven.txt` ALLOCA-SHIFT-LIVE-RANGE.
+
+```bash
+python3 tools/recover.py --only /MdtPartition.o --out-dir /tmp/kd_t/out --build-dir /tmp/kd_t/build
+grep -n 'addedConstraints + iVar16' /tmp/kd_t/out/allobj/MdtPartition.c
+#   -> 264:      ppMVar2 = addedConstraints + iVar16;
+```
+
 ### `gen_prelude.py` — the per-object prelude, read out of the binary
 
 Imports (with demangled signatures and `KD_MANGLED` asm labels), file-scope statics with values read
@@ -232,6 +262,21 @@ the relocation records.
 ```bash
 python3 tools/gen_vtables.py $LAB/allobj/keaMatrix_PcSparse.o -o /tmp/x.vtables.h
 #   -> /tmp/x.vtables.h: 3 C++ ABI object(s)
+```
+
+A slot names a constructor/destructor VARIANT by its mangled symbol (`_ZTV11CxSmallSort` is
+`{ 0, &typeinfo, D1, D0 }`), and `structor_variants()` gives each variant that shares a demangled name
+with another a C name of its own — `CxSmallSort__dtor_complete_CxSmallSort` for D1 — with the plain name
+left to the first in name order (D0, C1), the one `ghidra_clean` always gave it. `ghidra_clean` imports
+the same function, so the two cannot drift; a slot naming a variant the dump did not hold fails to
+compile, loudly.
+
+```bash
+python3 -c 'import sys; sys.path.insert(0, "tools"); import gen_vtables as g; \
+  print(g.structor_variants("../lab/allobj/CxSmallSort.o")[0])'
+#   -> {'_ZN11CxSmallSortC2Eii': 'CxSmallSort__ctor_base_CxSmallSort',
+#       '_ZN11CxSmallSortD2Ev': 'CxSmallSort__dtor_base_CxSmallSort',
+#       '_ZN11CxSmallSortD1Ev': 'CxSmallSort__dtor_complete_CxSmallSort'}
 ```
 
 ### `gen_vtable_callsites.py` — which function a virtual call actually reaches
@@ -1994,7 +2039,7 @@ own match, never the fixpoint.
 
 ```bash
 python3 tools/fix_member_base_walk.py /tmp/kd_lp64/allobj /tmp/kd_build $MT
-#   -> fix_member_base_walk: 14 edit(s) in 5 file(s), 0 declined
+#   -> fix_member_base_walk: 30 edit(s) in 7 file(s), 0 declined   (14 in 5 before 2026-11-26)
 ```
 
 gcc keeps the contact array in a register pointing at the first element's `normal`, not at the
@@ -2049,6 +2094,31 @@ recovered source names the **typedef**, so asking once with the spelling in fron
 nothing. `fix_narrow_loads.resolve_member` asks once and answers `None` for every site in
 `IxSphylPrimitives`; that is why this pass resolves the chain itself, trying both spellings at
 every hop.
+
+★ **THREE MORE SPELLINGS OF THE SAME WALK, ALL IN McdSpace'S BROADPHASE (2026-11-26).** UT2004 never
+enters `CxSmallSort` or `McdSpace`, so nothing measured them at LP64 until a game that does (Unreal II)
+faulted in each. `CxSmallSortRep` is 152 bytes at i386 and 296 at LP64; `mID` 8 → 16, `mModel` 12 → 24,
+`mAABBMarkers` 32 → 56.
+
+```c
+/* New: a NEGATIVE member-relative offset, and a subscripted chain — every free record's mID */
+*(undefined4 *)((kd_iptr)this->mRepList[1].mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+/* Remove: the member stepped back by ITS OWN element first, then a byte cursor of 0x98 */
+*(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30)
+/* McdSpace: the table loaded out of its owner by offset; + 0xc is mModel, and a cursor or an index */
+*(McdModelID *)(*(kd_iptr *)((char *)space + OFFSETOF(struct CxSmallSort, mRepList)) + 0xc + local_24)
+```
+
+At LP64 the first wrote `-1` into `mDynamic` and its padding (every free record "dynamic", id 0: code
+testing that bool's low bit — clang's — never linked a model into the active list, and the first freeze
+unlinked it through a null link); the second handed `McdModelPairManagerDeactivate` `mID`'s neighbour;
+the third, in all three line-segment queries and the model iterator, read every 152 bytes of a 296-byte
+table. The regex took only `+ K` and only `->` before the member, so the first was skipped without a
+decline; the other two shapes it did not have. Now: `K` may be negative and `[N]` may subscript the
+chain (rule A as before); `(EXPR->mem + n) + cur` keeps its text and gets a correction term that folds
+to 0 at i386; the loaded table takes its element type from the field's declared pointee, its member
+offset is 0, and an index stride `i * 0x98` is rewritten with the cursors' steps (rules B/C).
+`test/standalone/mcdspace_lp64.sh` is the gate; `../proven.txt` LP64-CXSMALLSORT-RECORDS.
 
 ### `fix_callback_context.py` — a callback's `void *` context, read at i386 offsets
 
@@ -2596,7 +2666,7 @@ them, because `region_bounds` finds no banner in a detached string.
 
 ```bash
 python3 tools/fix_setter_typed_slot.py /tmp/kd_lp64/allobj /tmp/kd_build
-#   -> 2 slots typed, 3 repaired, 0 declined
+#   -> 2 slots typed, 4 repaired, 0 declined   (measured 2026-11-26, before and after the width rule)
 ```
 
 `MdtContactGroup::generator` is declared `void *`, so `accessor_scopes` — which reads the accessor's
@@ -2626,3 +2696,13 @@ swap were all tried — because the i386 original genuinely performs a **four**-
 needs an **eight**-byte one. `fix_block_copy`'s precedent: the i386 text is kept verbatim under
 `#if __SIZEOF_POINTER__ == 4`, which is also what keeps the **wasm32** artefact unchanged by
 construction.
+
+⚠⚠ **THE STRAIGHT-OFF-THE-MEMBER CLAUSE ASKED ONLY ABOUT THE OFFSET (until 2026-11-26).**
+`DestroyContactGroupReferences`, the world handler `MstSetWorldHandlers` installs, clears the pair's
+`responseData` — a pointer — with `*(undefined4 *)((kd_iptr)c->generator + 0x18) = 0`. Moving `0x18`
+to `offsetof(McdModelPair, responseData)` put the store in the right place and left it four bytes
+wide: at LP64 the high half stayed, the pair still "had" its destroyed contact group, and
+`MstBridgeUpdateTransitions` reset it and faulted. Clause (b) now asks clause (a)'s width question too:
+an access `*(T *)(…)` whose `T` is the member's i386 width, on a member that is wider at LP64, takes the
+member's own type (`__typeof__`). UT2004 installs its own handler and never reaches this one.
+`../proven.txt` LP64-SLOT-STORE-WIDTH.

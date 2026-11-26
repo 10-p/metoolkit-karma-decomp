@@ -747,10 +747,11 @@ Absurd geometry, chosen because an axis separation of exactly -FLT_MAX is the on
 those comparisons' sentinel. `safetime-*` is the control: a comparison that differs at the sentinel
 whose function returns the same value either way, so it passes on both trees.
 
-⚠ **THE `space-*` CASES DO NOT RUN AT LP64**, and the comparator prints `NOT RUN` rather than a pass:
-McdSpace's line-segment queries step the space's `CxSmallSortRep` list at its i386 size (`0x98`) and
-fault at 64-bit — a pointer-width defect of their own, in an object UT2004 never enters
-(`../docs/STATE.md`).
+★ **THE `space-*` CASES RUN AT LP64 SINCE 2026-11-26.** Until then the driver skipped them there and
+the comparator printed `NOT RUN`: McdSpace's line-segment queries stepped the space's `CxSmallSortRep`
+list at its i386 size (`0x98`) and faulted at 64-bit. `fix_member_base_walk` repairs those walks
+(`../proven.txt` LP64-CXSMALLSORT-RECORDS) and `mcdspace_lp64.sh` below gates the space itself. A driver
+that skips a case still prints `<case> skip-lp64`, and the comparator still reads it as NOT RUN.
 
 Measured on the tree before the generator typed the sentinels, then after: before **FAIL**, 11
 differences — aggregate-miss (c32, c64), the four McdSpace misses (c32), simplify-all-infinite (c32,
@@ -788,9 +789,13 @@ main (69ec365), gcc        c32 space-destroy -1006: glibc stops the double free 
                            the four lineseg cases -1011, space-iterate the wrong models (the i386 walk)
 main, NDK clang x86_64     c64: all eleven -1011 (New marked its free records through mDynamic; clang
                            tests the bool's low bit, the model is never linked, the walk faults)
+after the 2026-11-26       PASS, 11 cases, 0 differences, gcc and NDK clang x86_64 alike
+generator repairs          (proven.txt STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS)
 ```
 
-On the tree of this commit it FAILS, as above; the next commit repairs the generator.
+⚠ **WHAT IT DOES NOT COVER.** A model inserted with a culling table (`McdSpaceInsertModelWithCulling`), whose
+branch of the marker moves is still read through `Link`-typed indices (`../STATUS-EXEC.md` item 7), and
+McdSpace's path updates (`McdSpacePathUpdateAll`). Neither game uses them.
 
 ---
 

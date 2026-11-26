@@ -242,16 +242,11 @@ int main(void)
     run("aggregate-miss", agg_miss);
     run("aggregate-hit", agg_hit);
 
-    /* a space of two spheres on the x axis. ⚠ i386 only: at LP64 McdSpace's line-segment queries step
-       the space's CxSmallSortRep list at its i386 size (0x98) and fault — a pointer-width defect of
-       their own, in an object UT2004 never enters (../../docs/STATE.md). The comparator reports the
-       skip; it is not a pass. */
-    if (sizeof(void *) != 4) {
-        static const char *skipped[] = { "space-first-miss", "space-first-hit", "space-enabled-miss",
-                                         "space-enabled-hit", "space-enabled-rejected" };
-        int i;
-        for (i = 0; i < 5; i++) printf("%s skip-lp64\n", skipped[i]);
-    } else {
+    /* a space of two spheres on the x axis, at every width. Until 2026-11-26 these cases ran at i386
+       only: McdSpace's line-segment queries stepped the space's CxSmallSortRep list at its i386 size
+       (0x98) and faulted at LP64 (../../proven.txt LP64-CXSMALLSORT-RECORDS; mcdspace_lp64.sh gates the
+       space itself). */
+    {
         int i;
         space = McdSpaceAxisSortCreate(fw, McdAllAxes, 16, 16);
         for (i = 0; i < 2; i++) {

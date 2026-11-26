@@ -261,7 +261,7 @@ LAB_000102b7:
     uVar14 = numAddedConstraints & 3;
     if (numAddedConstraints < 2) {
 LAB_000102f0:
-      ppMVar2 = (kd_alloca_iVar16 = (char *)alloca((size_t)(po->maxBodies) * (int)sizeof(*(MdtBaseConstraint **)0) + 0));
+      ppMVar2 = addedConstraints + iVar16;
       iVar16 = iVar16 + 1;
       ((*ppMVar2)->head).flags = ((*ppMVar2)->head).flags & 0xfffffffd;
       if (numAddedConstraints <= iVar16) goto LAB_00010343;

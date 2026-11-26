@@ -88,10 +88,63 @@ _SZ = re.compile(r'char \(\*\)\[(\d+)\]')
 # `cur = cur + 0x28` walks 40 bytes over 48-byte elements, so every contact after
 # the first is written eight bytes short. A rule that needed an offset to move
 # before it looked at the stride skipped both files silently.
+#
+# ⚠ THE OFFSET CAN BE NEGATIVE AND THE CHAIN CAN BE SUBSCRIPTED. `CxSmallSort::New`
+# marks every record of its table free through the member AFTER the field:
+#
+#     *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+#     *(undefined4 *)((kd_iptr)this->mRepList[1].mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+#
+# `mAABBMarkers` is byte 32 and `mID` byte 8 of a 152-byte `CxSmallSortRep` at i386;
+# at LP64 they are 56 and 16 of 296, so `-0x18` landed on byte 32, `mDynamic` and its
+# padding: every free record started "dynamic" with id 0, and code that tests that
+# bool's low bit (clang's) never linked a model into the active list — the first
+# freeze unlinked it through a null link. Reading only `+ K` and only `->` before the
+# member skipped all four stores without a decline. `[N]` is a typed index and right at
+# every width; only the member-relative offset after it moves.
+_EXPR = r'[A-Za-z_]\w*(?:(?:->|\.)\w+(?:\[\d+\])?)+'
+_K = r'-?\s*(?:0x[0-9a-fA-F]+|\d+)'
 BASE = re.compile(r'\((?:kd_iptr|kd_uptr|int|uint)\)\s*'
-                  r'(?P<expr>[A-Za-z_]\w*(?:(?:->|\.)\w+)+)->(?P<mem>\w+)'
+                  r'(?P<expr>' + _EXPR + r')(?:->|(?<=\])\.)(?P<mem>\w+)'
                   r'(?:\s*\+\s*(?P<cur>[A-Za-z_]\w*)(?![\w(]))?'
-                  r'(?:\s*\+\s*(?P<k>0x[0-9a-fA-F]+|\d+)\b)?')
+                  r'(?:\s*\+\s*(?P<k>' + _K + r')\b)?')
+
+# THE SAME WALK WITH THE MEMBER STEPPED BY ITS OWN ELEMENT FIRST. `CxSmallSort::Remove`
+# reads each later record's model as
+#
+#     *(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30)
+#
+# — one `CxSmallSortMarker` (20 bytes) back from the markers is byte 12, `mModel`, at
+# i386. At LP64 one marker is 40 bytes and the markers sit at 56, so the read landed
+# on byte 16, `mID`, and the cursor still stepped 152: Golem's ragdoll teardown handed
+# McdModelPairManagerDeactivate a word that was no model. The text is kept and a
+# correction that folds to 0 at i386 is added after it (anchor-and-correct, the
+# spelling that keeps byte-identity), and the cursor's step goes through rule C.
+BASE_STEPPED = re.compile(r'\((?:kd_iptr|kd_uptr|int|uint)\)\s*\(\s*'
+                          r'(?P<expr>' + _EXPR + r')(?:->|(?<=\])\.)(?P<mem>\w+)'
+                          r'\s*\+\s*(?P<n>-?\d+)\s*\)'
+                          r'(?:\s*\+\s*(?P<cur>[A-Za-z_]\w*)(?![\w(]))?'
+                          r'(?:\s*\+\s*(?P<k>' + _K + r')\b)?')
+
+# AND THE TABLE READ OUT OF ITS OWNER BY OFFSET, which is how a file that only has the
+# owner as an opaque handle reaches it. McdSpace.c sees the space as `McdSpaceID`:
+#
+#     *(McdModelID *)(*(kd_iptr *)((char *)space + OFFSETOF(struct CxSmallSort, mRepList))
+#                     + 0xc + local_24)                    local_24 = local_24 + 0x98;
+#     ...  + 0xc + it->it * 0x98)
+#
+# — `mRepList[i].mModel` at i386 offsets and stride in all three line-segment queries and
+# the model iterator; at LP64 every one read the low half of `mID`'s neighbour, every
+# 152 bytes of a 296-byte table, and faulted. The element type is the field's DECLARED
+# pointee (`CxSmallSortRep *mRepList;`), read from the same struct bodies as every hop
+# above; the base is the element itself, so the member offset is 0.
+_OFFSETOF = (r'\(\(int\)\(\(char \*\)&\(\((?:struct\s+)?(?P<T>\w+)\s*\*\)0\)->(?P<F>\w+)'
+             r'\s*-\s*\(char \*\)0\)\)')
+BASE_LOADED = re.compile(r'\*\s*\(\s*(?:kd_iptr|kd_uptr|int|uint)\s*\*\s*\)\s*'
+                         r'\(\s*\(char \*\)\s*(?P<obj>[A-Za-z_]\w*)\s*\+\s*' + _OFFSETOF + r'\s*\)'
+                         r'\s*\+\s*(?P<k>0x[0-9a-fA-F]+|\d+)\b'
+                         r'(?:\s*\+\s*(?:(?P<idx>[A-Za-z_][\w>.\-]*?)\s*\*\s*'
+                         r'(?P<sz>0x[0-9a-fA-F]+|\d+)\b|(?P<cur>[A-Za-z_]\w*)(?![\w(\[.>-])))?')
 INC_G = None
 CACHE_G = {}
 
@@ -198,6 +251,25 @@ def plan(text, root, notes, fn):
     at BOTH widths, which is the one way to fail this that i386 would have
     caught. It is grouped so that cannot happen rather than noticed."""
     edits, moved, by_e = [], 0, {}
+
+    def locate(E, t32):
+        """(q, field, LP64 byte) of the member that begins at i386 byte `t32` of
+        an array of E, counted from element 0; None where no member begins there."""
+        sz32, sz64 = measure('sizeof(%s)' % E), measure('sizeof(%s)' % E, '-m64')
+        q, r = divmod(t32, sz32)
+        flds = fields_of(E)
+        if r not in flds:
+            return None
+        want = measure(off_expr(E, flds[r]), '-m64')
+        return None if want is None else (q, flds[r], q * sz64 + want)
+
+    def element_terms(q, E, field):
+        parts = []
+        if q:
+            parts.append('%d * (int)sizeof(%s)' % (q, E) if q != 1 else '(int)sizeof(%s)' % E)
+        parts.append(off_expr(E, field))
+        return parts
+
     for m in BASE.finditer(text):
         expr, mem = m.group('expr'), m.group('mem')
         E = element_type(expr, text, root)
@@ -213,24 +285,75 @@ def plan(text, root, notes, fn):
             by_e[E][1].add(m.group('cur'))
         if m.group('k') is None:
             continue
-        K = int(m.group('k'), 0)
+        K = int(re.sub(r'\s+', '', m.group('k')), 0)
         # ---- A: the field offset, measured from the member the chain is ROOTED
         # at. `q` whole elements plus the member that begins at the remainder.
-        q, r = divmod(b32 + K, sz32)
-        flds = fields_of(E)
-        if r not in flds:
+        hit = locate(E, b32 + K)
+        if not hit:
             continue                       # not a field of this element — leave it
-        want = measure(off_expr(E, flds[r]), '-m64')
-        if want is None:
-            continue
-        if q * sz64 + want - b64 == K:
+        q, field, want64 = hit
+        if want64 - b64 == K:
             continue                       # ★ MEASURED NOT TO MOVE — leave it alone
-        parts = []
-        if q:
-            parts.append('%d * (int)sizeof(%s)' % (q, E) if q != 1
-                         else '(int)sizeof(%s)' % E)
-        parts.append('(%s - %s)' % (off_expr(E, flds[r]), off_expr(E, mem)))
+        parts = element_terms(q, E, field)
+        parts[-1] = '(%s - %s)' % (parts[-1], off_expr(E, mem))
         edits.append((m.start('k'), m.end('k'), ' + '.join(parts)))
+        moved += 1
+
+    # ---- A', the member stepped by its own element first: `(EXPR->mem + n) + cur`.
+    # The text stays; a correction that is ZERO at i386 by construction is added.
+    for m in BASE_STEPPED.finditer(text):
+        expr, mem, n = m.group('expr'), m.group('mem'), int(m.group('n'))
+        E = element_type(expr, text, root)
+        if not E:
+            continue
+        sz32, sz64 = measure('sizeof(%s)' % E), measure('sizeof(%s)' % E, '-m64')
+        elem = 'sizeof(((%s *)0)->%s[0])' % (E, mem)
+        b32, b64 = measure(off_expr(E, mem)), measure(off_expr(E, mem), '-m64')
+        e32, e64 = measure(elem), measure(elem, '-m64')
+        if None in (sz32, sz64, b32, b64, e32, e64) or sz32 == sz64:
+            continue
+        K = int(re.sub(r'\s+', '', m.group('k')), 0) if m.group('k') else 0
+        by_e.setdefault(E, (set(), set()))[0].add(mem)
+        if m.group('cur'):
+            by_e[E][1].add(m.group('cur'))
+        hit = locate(E, b32 + n * e32 + K)
+        if not hit:
+            continue
+        q, field, want64 = hit
+        if want64 == b64 + n * e64 + K:
+            continue
+        corr = element_terms(q, E, field) + ['- ' + off_expr(E, mem),
+                                             '- (%d) * (int)%s' % (n, elem)]
+        if K:
+            corr.append('- (%d)' % K)
+        edits.append((m.end(), m.end(), ' + (%s)' % ' '.join(
+            [corr[0]] + [c if c.startswith('-') else '+ ' + c for c in corr[1:]])))
+        moved += 1
+
+    # ---- A'', the table loaded out of its owner by offset: `*(P *)((char *)o +
+    # OFFSETOF(T, F)) + K [+ cur | + idx * SZ]`, the element type F's declared pointee.
+    bodies = flo.struct_bodies(os.path.join(root, 'include'))
+    for m in BASE_LOADED.finditer(text):
+        b = bodies.get(m.group('T')) or bodies.get('_' + m.group('T'))
+        b = re.sub(r'/\*.*?\*/', ' ', b, flags=re.S) if b else ''
+        mm = re.search(r'(?<![\w])([A-Za-z_]\w*)\s*\*\s*%s\s*;' % re.escape(m.group('F')), b)
+        if not mm:
+            continue
+        E = mm.group(1)
+        sz32, sz64 = measure('sizeof(%s)' % E), measure('sizeof(%s)' % E, '-m64')
+        if None in (sz32, sz64) or sz32 == sz64:
+            continue
+        by_e.setdefault(E, (set(), set()))[0].add('[]')
+        if m.group('cur'):
+            by_e[E][1].add(m.group('cur'))
+        if m.group('sz') and int(m.group('sz'), 0) == sz32:
+            edits.append((m.start('sz'), m.end('sz'), '(int)sizeof(%s)' % E))
+        K = int(m.group('k'), 0)
+        hit = locate(E, K)
+        if not hit or hit[2] == K:
+            continue
+        q, field, _ = hit
+        edits.append((m.start('k'), m.end('k'), ' + '.join(element_terms(q, E, field))))
         moved += 1
     # ---- B and C: each cursor's own seed and step, at ITS OWN element size.
     # ⚠ ONLY WHERE THE LITERAL IS THE i386 ELEMENT SIZE. A cursor into this array

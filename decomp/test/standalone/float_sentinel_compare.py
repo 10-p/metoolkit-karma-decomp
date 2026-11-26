@@ -45,9 +45,10 @@ def main():
                 bad += 1
                 continue
             if cand[case] is None:
-                # McdSpace's line-segment walks fault at LP64 (a pointer-width defect of their own,
-                # docs/STATE.md); the case says so instead of passing.
-                verdicts.append(f'{name} NOT RUN (McdSpace faults at LP64)')
+                # A driver that skips a case says so (`<case> skip-lp64`) and the case reads NOT RUN,
+                # never a pass. float_sentinel.c skipped McdSpace's cases at LP64 until its walks were
+                # repaired (proven.txt LP64-CXSMALLSORT-RECORDS); none skips now.
+                verdicts.append(f'{name} NOT RUN (skipped by the driver)')
                 skipped += 1
                 continue
             cret, cmask, cv, _ = cand[case]

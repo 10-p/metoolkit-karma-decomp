@@ -134,8 +134,14 @@ The recovered objects are held to the shipped library, not to a style guide:
   function (what a trace against a ragdoll calls) at 64-bit pointer width over
   122,500 seeded cases, against the shipped archives and bit for bit against the
   same source at i386.
+- **McdSpace** — `mcdspace_lp64.sh` drives the broadphase a game that keeps its
+  own space uses (create, insert, freeze, pairs, remove, line-segment queries,
+  the model iterator, destroy) at 64-bit and 32-bit pointer width against the
+  shipped archives. UT2004 enters none of it; Unreal II, the second consumer,
+  does every level.
 - **Live** — a full UT2004 Onslaught match against a metoolkit with every
-  shipped member deleted, and the browser build's whole E2E suite.
+  shipped member deleted, and the browser build's whole E2E suite; Unreal II's
+  native Linux builds (32 and 64-bit) through levels, ragdolls and saves.
 
 ⚠ **Byte-identity cannot validate a type or a pointer-width cast.** `kd_uptr`
 *is* `unsigned int` at i386 and `sizeof(T)` folds to the same literal, so a

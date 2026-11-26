@@ -3,6 +3,126 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-11-26 — a second game: Unreal II enters McdSpace, MdtWorldStep and Mst's handlers, and five defects fall out
+
+**karma this commit; engine-ut2004 unchanged (it fetches decomp `main` unpinned); its trace is byte-identical
+before and after; the web artefact CHANGES in two objects (CxSmallSort, MdtPartition).** Unreal II's native
+port (Linux 32/64, Android x86_64) links this product, and unlike UT2004 its engine and its Golem ragdolls use
+MathEngine's own broadphase and stepper: `McdSpaceAxisSortCreate`, Insert/Update/Freeze/Remove/Destroy every
+level, `MstBridgeCreate` + `MstSetWorldHandlers`, `MdtWorldStep`. It found five defects, carried them as patches
+in its own tree, and they are repaired here in the generator. Full record: `../proven.txt` UNREAL-II-CONSUMER,
+STRUCTOR-VARIANTS, ALLOCA-SHIFT-LIVE-RANGE, LP64-CXSMALLSORT-RECORDS, LP64-SLOT-STORE-WIDTH.
+
+```
+defect (the port's patch)        width  what it did                                     the generator's defect
+0001 CxSmallSort's table          all    slot 0 (complete-object dtor) held the DELETING   ghidra_clean kept one body per
+                                         D0: every McdSpaceDestroy freed the space twice   name; gen_vtables one C name
+0002 MdtUpdatePartitions          all    cleared an added constraint's flag through a      materialise_alloca_frame took
+                                         second alloca of garbage; the constraint stayed   a reused loop index for an
+                                         flagged, out of the next partitions               alloca size (no live range)
+0003 CxSmallSort::Remove          LP64   handed McdModelPairManagerDeactivate mID's        fix_member_base_walk had no
+                                         neighbour on a 152-byte pitch                     `(EXPR->mem + n) + cur` shape
+0004 DestroyContactGroupRefs      LP64   cleared a dead group's pointer by 4 of 8 bytes    fix_setter_typed_slot (b)
+                                                                                           moved the offset, not the width
+0005 CxSmallSort::New             LP64   marked free records through mDynamic, not mID;    fix_member_base_walk read only
+                                         clang never linked a model: first freeze faults   `+ K`, only `->` before the member
+sibling: McdSpace.c x4 (item 7)   LP64   line-segment queries + model iterator walked the  the same pass: a table loaded
+                                         table at 0x98 with mModel at +0xc                 out of its owner by offset
+```
+
+★ **WHY UT2004 NEVER SAW ANY OF THEM — measured.** Its engine (engine-ut2004 2d0ffe7) calls no `McdSpace*`
+function, no `MdtWorldStep` and no `MstSetWorldHandlers`: it has its own broadphase (KFarfield), stepper
+(KDynStep/KBuildPartitions) and contact-group handler (KarmaSupport.cpp:74, installed at :1362). One-shot gdb
+breakpoints on its native64 build at 69ec365, ONS-Torlan with bots (240 + 200 s) and DM-Rankin, 12 bots,
+InstaGib (240 + 200 + 200 s), `-NULLRENDERER`:
+
+```
+never entered   MdtWorldStep, MdtWorldStepSafeTime, MdtUpdatePartitions, MstSetWorldHandlers, MstUtils.c:696
+                (Karma's DestroyContactGroupReferences) and :708 (its installation), McdSpaceAxisSortCreate,
+                Insert, Remove, Freeze, UpdateAll, Destroy, the three line-segment queries, McdSpaceGetModel,
+                CxSmallSort::New / Remove / Delete, MstBridgeUpdateTransitions
+entered         KTickLevelKarma, MdtPartInfoReset, MdtPartInfoAddConstraint, MdtPartOutCreateFromChunk,
+(the controls)  MdtContactGroupDestroy, the ENGINE's DestroyContactGroupReferences(MdtContactGroup*)
+```
+
+`McdSpace.o` is the only importer of `CxSmallSort` in the corpus (`nm -u lab/allobj/*.o`); `MdtWorld.o` the
+only importer of `MdtUpdatePartitions` (`proven.txt`'s MdtPartition entry). The shipped `CxSmallSort.o`
+(`lab/allobj`, identical to `libMcdCommon.a`'s member, md5 75a302de) defines C2, C1, D2 0x320, D1 0x350, D0
+0x380 and `_ZTV11CxSmallSort = { 0, &_ZTI, D1, D0 }`; the recovery exported D0 alone and pointed both slots at
+it, and `check_symbol_bindings` tolerated D1/D2 as "nothing imports it" — the table did, by a C name.
+
+★ **WHY THE i386 ACCEPTANCE TEST NEVER SAW 0002.** The stray `alloca` is in the RAW recovery
+(`kd_out/allobj/MdtPartition.c:264`, `alloca((size_t)(po->maxBodies) * 4 + 0)`); `fix_baked_sizeof` only
+respelled its size. The acceptance test compares the post-passed tree with the raw recovery's objects, so a
+defect present in both is byte-identical by construction. What did see it, without a name: `substitute_test`
+(MdtPartition diverged on all three scenes from step 1 and FAILED the ragdoll scene, both recorded as known in
+`../test/baselines.sh`), the gcc-13 CI tree's ASan (MdtPartition.c:266), and `proven.txt`'s MdtPartition entry
+("What is NOT known is why MdtUpdatePartitions diverges").
+
+```
+generator       ghidra_clean: structor variants paired and emitted (gen_vtables.structor_variants, one rule
+                for both); materialise_alloca_frame's bare rule refuses a site past the size variable's live
+                range. fix_member_base_walk: negative K, subscripted chains, the stepped member, the loaded
+                table (30 edits in 7 files, was 14 in 5; 0 declined). fix_setter_typed_slot (b): the width.
+raw recovery    2 of 145 objects change at i386 (CxSmallSort: D1, D2 emitted, slot 0 -> D1; MdtPartition:264)
+product         4 files: CxSmallSort.c, McdSpace.c, MdtPartition.c, MstUtils.c, 48 lines in, 18 out
+the patches     0002 identical; 0004 `__typeof__(member)` for `void *`, the same store; 0001 D1 keeps the
+                dump's (unused) `__in_chrg` and D2 is emitted too (the shipped object exports it); 0005 and
+                0003 anchor-and-correct (`mAABBMarkers + iVar9 + (OFF(mID) - OFF(mAABBMarkers))`, and the
+                stepped member + a term that folds to 0 at i386, with the cursor stepping sizeof): the same
+                addresses at both widths as the patches' `&mRepList[k].mID` / `mRepList[iVar10].mModel`
+i386            acceptance 145 objects, 0 compile failures, 0 unexpected byte differences (flattened-index 3/2),
+                before and after; split_libraries --check "all match" before (the committed product) and after
+LP64 pipeline   PASS before and after. Plain, after: chain first difference step 9 (3.7e-09; before step 4,
+                9.0e-10), boxes step 58 (1.2e-07; before 52, 1.9e-09), ragdoll step 1 (2.1e-05; before 1.3e-04);
+                -ffloat-store BIT-IDENTICAL to i386 on all three before and after. ⚠ scene_ragdoll's own
+                verdict, BLOWN UP at both widths before (plain and ASan), read CLEAN after in this run — one
+                run, so CLAUDE.md's "measured-unstable" trap stands until five runs say otherwise
+substitute      MdtPartition BIT-IDENTICAL on all three scenes (was diverging from step 1 and FAILED ragdoll):
+                chain 143/1 -> 144/0, boxes 141/3 -> 142/2, ragdoll 144 1 140 4 FAIL -> 145 0 141 4;
+                baselines.sh moved in this commit
+mcdspace_lp64   NEW (run-standalone's 15th gate). Before: c32 space-destroy SIGABRT (double free); c64
+                remove-low SIGSEGV, the four lineseg cases SIGSEGV, iterate the wrong models; with the NDK clang
+                x86_64 candidate every c64 case SIGSEGV. After: 11/11, 0 differences, gcc and NDK clang alike
+float_sentinel  the five McdSpace cases RUN at LP64 now (the driver's skip removed): 13 cases, 0 differences
+standalone      run-standalone 14 passed before; after 12 passed + the 3 substitute baselines moved (above)
+wasm32          per object, the product's flags, -O2 -g0 and -O3 -g0 -pthread -DNO_SSE_SUPPORT=1: 144 of 146
+                identical; CxSmallSort gains D1 and D2 (17 instructions each) and its table's slot 0; MdtPartition
+                changes in MdtUpdatePartitions alone (863 -> 936 instructions). McdSpace and MstUtils identical
+                (their respellings fold at 32-bit). ⚠ The browser E2E was NOT re-run — the suite is not part of
+                this repository and was not run from the machine that made this commit; UT2004's web build
+                enters neither changed function (above), so the browser suite cannot see them either way
+ut2004 tier     engine-ut2004 2d0ffe7, native64 vs native-sse, -NULLRENDERER: ktrace c31ed77b7323 (600 rows,
+                K=1396) before and after, self-consistent, BYTE-IDENTICAL to the control; ons_smoke 300 s
+                PASS before and after (74 vehicle mentions each); dropin_gap 0 shipped members before and after
+unreal ii       the consumer, at the port's HEAD with its patches OFF and this product: TutA 6876 and
+                M08A2 9310 at both widths; m01a combat + a Golem ragdoll 10832 (native64) and 26087
+                (native32, x87: the port's patched 32-bit build reads the same 26087, pictures 0.00 %, the same
+                rest position); S5b's ragdoll 3732 at both widths, rest positions the patched builds'; a level
+                change (TutA -> m01a: KTermLevelKarma's McdSpaceDestroy) clean at both; saves 31756 at both,
+                all four loads 10518 (re-saved 8894648 bytes each). Without the repairs: the native64 ragdoll
+                faults in MdtUpdatePartitions <- MdtWorldStep at its first step
+```
+
+⚠ **FOUND ON THE WAY, NOT REPAIRED.**
+
+- **`MeAssetDBXMLOutput_1_0`'s `KaFileWriteXML_1_0`** (the .ka asset writer) is mis-recovered by the same
+  alloca model: its first block's defining use is taken from `__s = buffer + iVar3` — `iVar3` there is
+  `sprintf`'s length, before the size assignment — so the attribute text goes into a stray block, the geometry
+  array the callee fills is `&local_42c` (a four-byte local), and `+ iVar11` is dropped from an index because
+  the same name is later the third alloca's size. A start bound on the live-range guard fixes the first two and
+  not the third, so it is not taken. Neither game writes `.ka` files; no gate exercises the writer.
+- **CxSmallSort's culling-table branch** (the marker moves) reads the other record's culling fields through
+  `Link`-typed indices that `fix_index_layout` declines ("a traversal, not an object"); only a model inserted
+  WITH a culling table reaches it, which neither game does. Not measured here.
+- **Two narrow pointer stores in code UT2004 enters, not touched by this commit:** `MdtBclAddContactGroup`
+  copies `head.mdtbody[1]` through `undefined4 uVar1` into a four-byte store, and `IxConvexTriList` writes the
+  triangle list's `list` pointer into an argument slot with `*(undefined4 *)` and reads it back as `void *`. Both
+  are four of eight bytes at LP64; the trace gate is byte-identical, so either the high halves happen to agree
+  or the values are not read there. Leads, not findings.
+- **`vptr_ab.sh` measures nothing on the current tree**: `HERE: unbound variable` (now `KD_ROOT`), then "no
+  dispatch uses it" — its devirtualisation pattern predates the dispatch spelling the tree has.
+
 ## 2026-11-17 — float sentinels: the generator takes the constant's width from the shipped instruction
 
 **karma this commit; engine-ut2004 unchanged (it fetches decomp `main` unpinned); the web artefact

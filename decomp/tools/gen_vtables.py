@@ -64,6 +64,80 @@ def section_relocs(obj, section):
     return rel
 
 
+# An Itanium-ABI constructor or destructor VARIANT: C1 complete, C2 base, C3
+# allocating; D0 deleting, D1 complete, D2 base. gcc emits each as its own
+# function under the SAME demangled name.
+_VARIANT_WORD = {'C2': 'ctor_base', 'C3': 'ctor_allocating',
+                 'D0': 'dtor_deleting', 'D1': 'dtor_complete', 'D2': 'dtor_base'}
+
+
+def structor_kind(mangled):
+    """'C1'...'D2' for `_ZN <source-name>+ <ctor-dtor-name> E ...`, else None.
+    The source names are length-prefixed, so they are READ, not searched: a
+    method called `getC1` must not look like a constructor."""
+    if not mangled.startswith('_ZN'):
+        return None
+    i, names = 3, 0
+    while i < len(mangled) and mangled[i].isdigit():
+        j = i
+        while j < len(mangled) and mangled[j].isdigit():
+            j += 1
+        i = j + int(mangled[i:j])
+        names += 1
+    kind = mangled[i:i + 2]
+    if names and kind in ('C1', 'C2', 'C3', 'D0', 'D1', 'D2') and mangled[i + 2:i + 3] == 'E':
+        return kind
+    return None
+
+
+def structor_variants(obj):
+    """{mangled: flattened C name (no `kd_`)} for the constructor/destructor
+    variants of `obj` that share one demangled name — and ONLY those — plus
+    `{short: (qualified name, [mangled, ...] in ADDRESS order)}` alongside.
+
+    ★ THE SLOTS OF A VTABLE NAME VARIANTS, AND ONE C NAME FOR THREE FUNCTIONS
+    IS A DOUBLE FREE. `CxSmallSort.o` defines D2, D1 and D0 — c++filt reads all
+    three as `CxSmallSort::~CxSmallSort()` — and its table is { 0, &typeinfo,
+    D1, D0 }: slot 0 the COMPLETE-object destructor, slot 1 the DELETING one.
+    Flattened by name, both slots pointed at the one recovered destructor, the
+    deleting D0. `CxSmallSort::Delete` calls slot 0 and then frees the object
+    with MeMemoryAPI.destroy, so every McdSpaceDestroy freed the space twice
+    (../proven.txt STRUCTOR-VARIANTS). UT2004 never destroys an McdSpace.
+
+    The plain flattened name stays with the variant `real_symbol_of` in
+    ghidra_clean already gives it — the first in `nm`'s default (name) order,
+    D0 before D1 before D2 and C1 before C2 — so an object that recovers one
+    function per name keeps every name it had. Every OTHER variant gets the
+    ABI's word for it, `Foo__dtor_complete_Foo`. ghidra_clean emits a variant
+    under that name only where the dump holds one body per variant; a table
+    slot naming one it did not emit fails to COMPILE, loudly."""
+    rows = []
+    for line in run('nm', '--defined-only', '-n', obj).splitlines():
+        p = line.split()
+        if len(p) >= 3 and p[-2] in 'TtWw':
+            rows.append(p[-1])
+    if not rows:
+        return {}, {}
+    dem = run('c++filt', *rows).split('\n')
+    groups = {}
+    for mangled, d in zip(rows, dem):
+        base = d.split('(')[0].strip()
+        groups.setdefault(base, []).append(mangled)
+    names, by_short = {}, {}
+    for base, syms in groups.items():
+        if len(syms) < 2 or not all(structor_kind(s) for s in syms):
+            continue
+        plain = min(syms)
+        cls = re.sub(r'::[^:]*$', '', base)
+        leaf = re.sub(r'.*::', '', base).lstrip('~')
+        for s in syms:
+            if s != plain:
+                names[s] = (re.sub(r'[^A-Za-z0-9_]', '_', cls.replace('::', '__'))
+                            + '__%s_%s' % (_VARIANT_WORD[structor_kind(s)], leaf))
+        by_short[re.sub(r'.*::', '', base)] = (base, syms)
+    return names, by_short
+
+
 def defined_symbols(obj):
     """mangled -> flattened C name our recovered source defines it as."""
     rows = []
@@ -74,8 +148,12 @@ def defined_symbols(obj):
     if not rows:
         return {}
     dem = run('c++filt', *rows).split('\n')
+    variants, _ = structor_variants(obj)
     out = {}
     for mangled, d in zip(rows, dem):
+        if mangled in variants:
+            out[mangled] = 'kd_' + variants[mangled]
+            continue
         base = d.split('(')[0].strip()
         # A destructor is `Foo::~Foo`. Replacing '::' first and then scrubbing
         # non-identifier characters turns the tilde into a third underscore —

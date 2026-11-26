@@ -1,3 +1,116 @@
+# UNREAL-II-CONSUMER 2026-11-26 ★★ A SECOND GAME ENTERS CODE UT2004 NEVER DOES, AND FIVE DEFECTS CAME OUT OF IT.
+#                     Unreal II's native port (Linux 32/64, Android x86_64) links this product. Its engine and
+#                     its Golem ragdolls use MathEngine's own broadphase and stepper — McdSpaceAxisSortCreate,
+#                     Insert/Update/Freeze/Remove/Destroy every level, MstBridgeCreate + MstSetWorldHandlers,
+#                     MdtWorldStep — where UT2004 has its own (KFarfield, KDynStep/KBuildPartitions, its own
+#                     contact-group handler). The port carried the five as patches; they are four generator
+#                     classes below. Why UT2004 never met them, measured on its native64 build at 69ec365 with
+#                     one-shot gdb breakpoints over ONS-Torlan (bots, 240 + 200 s) and DM-Rankin (12 bots,
+#                     InstaGib, 240 + 200 + 200 s): NOT entered — MdtWorldStep, MdtWorldStepSafeTime,
+#                     MdtUpdatePartitions, MstSetWorldHandlers, Karma's DestroyContactGroupReferences
+#                     (MstUtils.c:696) and its installation (MstUtils.c:708), McdSpaceAxisSortCreate/Insert/
+#                     Remove/Freeze/UpdateAll/Destroy, the three line-segment queries, McdSpaceGetModel,
+#                     CxSmallSort::New/Remove/Delete, MstBridgeUpdateTransitions; entered (the controls) —
+#                     KTickLevelKarma, MdtPartInfoReset, MdtPartInfoAddConstraint, MdtPartOutCreateFromChunk,
+#                     MdtContactGroupDestroy and the ENGINE's DestroyContactGroupReferences (KarmaSupport.cpp:74,
+#                     installed at :1362). McdSpace.o is the only importer of CxSmallSort; MdtWorld.o the only
+#                     importer of MdtUpdatePartitions (the MdtPartition entry below).
+# STRUCTOR-VARIANTS   2026-11-26 ★ THE TABLE'S SLOT 0 WAS THE DELETING DESTRUCTOR: every McdSpaceDestroy freed
+#                     the space twice, at every width, the web included.
+#                       the object      lab/allobj/CxSmallSort.o (= libMcdCommon.a's member, md5 75a302de)
+#                                       defines C2 0x0, C1 0x190, D2 0x320, D1 0x350, D0 0x380, and
+#                                       _ZTV11CxSmallSort = { 0, &_ZTI, D1, D0 }. The dump has the three
+#                                       destructors in that address order under one banner, `~CxSmallSort`.
+#                       the defect      ghidra_clean kept the largest body per name — D0, the one that ends
+#                                       in operator delete — and gen_vtables named all three variants by one
+#                                       C name, so both slots pointed at D0. CxSmallSort::Delete calls slot 0
+#                                       and then frees the object with MeMemoryAPI.destroy. check_symbol_
+#                                       bindings tolerated D1/D2 as "nothing imports it": the table did, by a
+#                                       C name.
+#                       the repair      gen_vtables.structor_variants names each variant that shares a
+#                                       demangled name (D1 `Foo__dtor_complete_Foo`, D2 `…dtor_base…`; the
+#                                       plain name stays with the first in name order, D0/C1); ghidra_clean
+#                                       pairs the dump's same-named bodies with them in address order where
+#                                       the counts agree, CHECKS the pairing (operator delete in the deleting
+#                                       variant alone) and emits each under its own name and symbol;
+#                                       function_extents lists an emitted variant under it. Corpus-wide one
+#                                       object: CxSmallSort (D1, D2 now emitted; C2 is dumped as
+#                                       lsda_exception_table_00010000 and stays as it was). Recovered table:
+#                                       { 0, &_ZTI, D1, D0 }, the shipped one. Bindings: tolerated 7 -> 5.
+# ALLOCA-SHIFT-LIVE-RANGE 2026-11-26 ★ MdtUpdatePartitions CLEARED A FLAG THROUGH AN UNINITIALISED STACK WORD,
+#                     at every width — the cause of the divergence the MdtPartition entry below calls unknown.
+#                       the defect      materialise_alloca_frame's bare defining-use rule took
+#                                       `ppMVar2 = addedConstraints + iVar16;` (the remainder of the loop
+#                                       that clears each added constraint's "added" flag; iVar16 is a loop
+#                                       index there, after `iVar16 = 0;`) for the first alloca's defining use
+#                                       — iVar16 held that block's size at the function's start — and emitted
+#                                       a second alloca of maxBodies words. Every step whose added-constraint
+#                                       count is not a multiple of four cleared a bit in garbage and left one
+#                                       constraint flagged, out of the next steps' partitions.
+#                       why no gate     it is in the RAW recovery (kd_out MdtPartition.c:264); the i386
+#                       named it        acceptance compares the post-passed tree with the raw one. Seen
+#                                       without a name: substitute_test (MdtPartition diverged from step 1 on
+#                                       all three scenes, FAILED ragdoll — baselines.sh), the gcc-13 CI tree's
+#                                       ASan (MdtPartition.c:266).
+#                       the repair      the rule refuses a site past the end of the variable's textual live
+#                                       range (its first assignment after the size assignment). Corpus-wide
+#                                       one line changes. A start bound as well would also move
+#                                       MeAssetDBXMLOutput_1_0 (KaFileWriteXML_1_0) and leave it no better —
+#                                       recorded open in docs/STATE.md, 2026-11-26.
+#                       measured        the raw recovery's MdtPartition.c:264 reads `ppMVar2 = addedConstraints +
+#                                       iVar16;`, Ghidra's line (lab/out14 :233); 1 of 145 i386 objects changes
+#                                       for this class. substitute_test: MdtPartition BIT-IDENTICAL on all
+#                                       three scenes (chain 143/1 -> 144/0, boxes 141/3 -> 142/2, ragdoll
+#                                       144 1 140 4 MdtPartition -> 145 0 141 4 -; baselines.sh moved with it).
+#                                       wasm32: MdtUpdatePartitions alone changes (863 -> 936 instructions).
+#                                       Unreal II: S5b's ragdoll ends on 3732 at both widths, at the patched
+#                                       builds' rest positions; unrepaired, native64 faults in it at step 1.
+# LP64-CXSMALLSORT-RECORDS 2026-11-26 ★ CxSmallSort's RECORD TABLE WALKED AT ITS i386 SHAPE: New, Remove, and
+#                     McdSpace's line-segment queries and model iterator. LP64 only.
+#                       the layout      CxSmallSortRep i386 152 bytes, mID 8, mModel 12, mDynamic 16,
+#                                       mAABBMarkers 32; LP64 296, 16, 24, 32, 56. A marker is 20 / 40.
+#                       New             `(kd_iptr)this->mRepList[k].mAABBMarkers + iVar9 + -0x18` (k = 0..3,
+#                                       six stores) is mID at i386, mDynamic and its padding at LP64: every
+#                                       free record started "dynamic" (0xff) with id 0. GCC's SetDynamic(true)
+#                                       compares the byte (255 != 1) and links the record; the NDK clang's
+#                                       tests the low bit (equal) and never links it, and the first
+#                                       McdSpaceFreezeModel unlinked it through a null link — Unreal II's
+#                                       Android x86_64 build faulted at the first level with Karma actors.
+#                                       fix_member_base_walk skipped all six without a decline: it read only
+#                                       `+ K` and only `->` before the member.
+#                       Remove          `(kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30`,
+#                                       `local_30 += 0x98`: mModel at i386, mID's neighbour on a 152-byte pitch
+#                                       at LP64 — McdModelPairManagerDeactivate got a word that is no model
+#                                       (a Golem ragdoll's teardown faulted).
+#                       McdSpace        `*(kd_iptr *)((char *)space + OFFSETOF(CxSmallSort, mRepList)) + 0xc +
+#                                       local_N` with `+= 0x98`, and `+ it->it * 0x98`: four sites (STATUS-EXEC
+#                                       item 7), the three line-segment queries and McdSpaceGetModel.
+#                       the repair      fix_member_base_walk: negative K and subscripted chains (rule A);
+#                                       `(EXPR->mem + n) + cur` kept and corrected by a term that folds to 0
+#                                       at i386; the table loaded out of its owner by offset, element type the
+#                                       field's declared pointee; their cursors' steps and the index stride
+#                                       through rules B/C. 30 edits in 7 files (was 14 in 5), 0 declined.
+#                       measured        test/standalone/mcdspace_lp64.sh (new): before, c64 remove-low SIGSEGV,
+#                                       the four line-segment cases SIGSEGV, iterate the wrong models; with
+#                                       the NDK clang x86_64 candidate all eleven cases SIGSEGV. After 11/11,
+#                                       0 differences, gcc and NDK clang. float_sentinel's McdSpace cases run
+#                                       at LP64 again: 13 cases, 0 differences. i386: byte-identical by the
+#                                       pass's own gate; wasm32: McdSpace.o identical, CxSmallSort's New and
+#                                       Remove identical (the terms fold to the i386 constants).
+# LP64-SLOT-STORE-WIDTH 2026-11-26 ★ A DESTROYED CONTACT GROUP'S POINTER WAS CLEARED BY FOUR BYTES. LP64 only.
+#                       the defect      DestroyContactGroupReferences (the handler MstSetWorldHandlers
+#                                       installs) does `*(undefined4 *)((kd_iptr)c->generator + 0x18) = 0`;
+#                                       fix_setter_typed_slot moved 0x18 to offsetof(McdModelPair,
+#                                       responseData) and left the store four bytes wide. At LP64 the high half
+#                                       stayed, the pair still "had" its dead group, and MstBridgeUpdate-
+#                                       Transitions reset it and faulted (Golem's ragdoll teardown).
+#                       the repair      clause (b) asks clause (a)'s width question: an access `*(T *)(…)`
+#                                       whose T is the member's i386 width, on a member wider at LP64, takes
+#                                       the member's own type (`__typeof__`). One site.
+#                       measured        i386 and wasm32 objects of MstUtils identical (a four-byte store either
+#                                       way); LP64: an eight-byte store. Unreal II at 64-bit: the combat +
+#                                       ragdoll run (10832), S5b's ragdoll (3732), a level change and four
+#                                       save loads end clean, the numbers its patched build gave.
 # FLOAT-SENTINEL-COMPARISONS 2026-11-17 ★★ A TRACE THAT MISSES A RAGDOLL BONE IS A MISS, AT EVERY WIDTH.
 #                     Ghidra prints a floating constant as the shortest decimal that reproduces it at
 #                     its own size, never with a suffix: MEINFINITY, the float 0x7f7fffff, is printed

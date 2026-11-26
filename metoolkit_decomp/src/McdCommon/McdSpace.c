@@ -393,7 +393,7 @@ int kd_McdSpaceGetLineSegIntersections
     do {
       cVar4 = CxSmallSort__ValidID(space,iVar8);
       if (cVar4 != '\0') {
-        pMVar3 = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + 0xc + local_24);
+        pMVar3 = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + ((int)((char *)&((CxSmallSortRep *)0)->mModel - (char *)0)) + local_24);
         if (((pMVar3 != (McdModelID)0x0) && (pMVar3->mSpaceID != -1)) &&
            (pMVar3->mSpace == space)) {
           iValidModelCount = iValidModelCount + 1;
@@ -409,7 +409,7 @@ int kd_McdSpaceGetLineSegIntersections
           }
         }
       }
-      local_24 = local_24 + 0x98;
+      local_24 = local_24 + (int)sizeof(CxSmallSortRep);
       iVar8 = iVar8 + 1;
     } while (((iHit < inMaxListSize) && (iVar8 < iVar1)) && (iValidModelCount < iVar1 - iVar2));
   }
@@ -445,7 +445,7 @@ int kd_McdSpaceGetLineSegFirstIntersection
     do {
       cVar4 = CxSmallSort__ValidID(space,iVar8);
       if ((((cVar4 != '\0') &&
-           (pMVar3 = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + 0xc + local_48),
+           (pMVar3 = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + ((int)((char *)&((CxSmallSortRep *)0)->mModel - (char *)0)) + local_48),
            pMVar3 != (McdModelID)0x0)) && (pMVar3->mSpaceID != -1)) &&
          (pMVar3->mSpace == space)) {
         iValidModelCount = iValidModelCount + 1;
@@ -464,7 +464,7 @@ int kd_McdSpaceGetLineSegFirstIntersection
         }
       }
       iVar8 = iVar8 + 1;
-      local_48 = local_48 + 0x98;
+      local_48 = local_48 + (int)sizeof(CxSmallSortRep);
     } while ((iVar8 < iVar1) && (iValidModelCount < iVar1 - iVar2));
   }
   return (uint)(outResult->distance < 1e+25f);
@@ -501,7 +501,7 @@ int kd_McdSpaceGetLineSegFirstEnabledIntersection
     do {
       cVar4 = CxSmallSort__ValidID(space,iVar8);
       if ((((cVar4 != '\0') &&
-           (pMVar3 = *(McdModel **)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + 0xc + local_48),
+           (pMVar3 = *(McdModel **)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + ((int)((char *)&((CxSmallSortRep *)0)->mModel - (char *)0)) + local_48),
            pMVar3 != (McdModel *)0x0)) && (pMVar3->mSpaceID != -1)) &&
          (pMVar3->mSpace == space)) {
         iValidModelCount = iValidModelCount + 1;
@@ -523,7 +523,7 @@ int kd_McdSpaceGetLineSegFirstEnabledIntersection
         }
       }
       iVar8 = iVar8 + 1;
-      local_48 = local_48 + 0x98;
+      local_48 = local_48 + (int)sizeof(CxSmallSortRep);
     } while ((iVar8 < iVar1) && (iValidModelCount < iVar1 - iVar2));
   }
   return (uint)(outResult->distance < 1e+25f);
@@ -622,7 +622,7 @@ MeBool kd_McdSpaceGetModel(McdSpaceID space,McdSpaceModelIterator *it,McdModelID
       it->it = it->it + 1;
     }
     if (it->it < iVar1) {
-      *model = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + 0xc + it->it * 0x98);
+      *model = *(McdModelID *)(*(kd_iptr *)((char *)space + ((int)((char *)&((struct CxSmallSort *)0)->mRepList - (char *)0))) + ((int)((char *)&((CxSmallSortRep *)0)->mModel - (char *)0)) + it->it * (int)sizeof(CxSmallSortRep));
       it->count = it->count + 1;
       it->it = it->it + 1;
       return 1;

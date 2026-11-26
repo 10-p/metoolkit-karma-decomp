@@ -48,19 +48,18 @@ McdCylinderCylinderIntersect       1  20
 # --- substitute_test.sh, per scene -----------------------------------------
 # "<scene> <ran-cleanly> <crashed> <bit-identical> <diverged> <FAIL objects>"
 #
-# MdtPartition fails to LINK on every scene and is a known, released object:
-# every function the engine reaches is bit-identical and the one that diverges
-# is imported by 0 engine objects (proven.txt). The four ragdoll divergences are
-# its collision path — the harness itself annotates them "expected if on the
-# collision path".
+# MdtPartition is BIT-IDENTICAL on all three scenes since 2026-11-26. Until then it
+# diverged on every scene from step 1 and FAILED the ragdoll scene, for a reason
+# this file did not know: MdtUpdatePartitions cleared an added constraint's flag
+# through a stray alloca (proven.txt ALLOCA-SHIFT-LIVE-RANGE; the numbers moved
+# 143/1 -> 144/0, 141/3 -> 142/2, 144 1 140 4 MdtPartition -> 145 0 141 4 -).
+# The remaining divergences are the collision path — the harness itself
+# annotates them "expected if on the collision path".
 KD_BASE_SUBSTITUTE="
-scene_chain             145  0  143  1  -
-scene_boxes_on_plane    145  0  141  3  -
-scene_ragdoll           144  1  140  4  MdtPartition
+scene_chain             145  0  144  0  -
+scene_boxes_on_plane    145  0  142  2  -
+scene_ragdoll           145  0  141  4  -
 "
-# ⚠ scene_chain and scene_boxes_on_plane link MdtPartition FINE and only the
-# ragdoll does not, which is worth knowing before chasing it: the failure is
-# scene-dependent, not a property of the object alone.
 
 # --- lineseg_lp64.sh, the default case set ----------------------------------
 # "<geometry> <category> <cases>": differences from the SHIPPED library that the

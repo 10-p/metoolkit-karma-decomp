@@ -30,6 +30,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vtable_slots
 import dwarf_structs
+import gen_vtables
 import kd_paths
 
 BANNER = re.compile(r'/\* ==== (\S+) ==== \*/')
@@ -520,21 +521,67 @@ def materialise_alloca_frame(body, fname):
         # one has `base + negVar` as the whole right-hand side, and a frame
         # store has it inside a dereference on the LEFT. Anchoring on `= ... ;`
         # says exactly that.
+        #
+        # ⚠ AND ONLY WHERE `negVar` STILL HOLDS THE SIZE. Ghidra reuses a name
+        # for unrelated live ranges, and this shape — `x = y + var;` with the `&`
+        # optional, because an array name decays without one — is also plain
+        # INDEX arithmetic. `MdtUpdatePartitions` sizes its first block with
+        # iVar16 and then reuses iVar16 as the counter of the loop that clears
+        # each added constraint's flag:
+        #
+        #     iVar16 = -(po->maxBodies * 4 + 0xfU & 0xfffffff0);     the size
+        #     ...
+        #     iVar16 = 0;                                            a new range
+        #     ...
+        #     ppMVar2 = addedConstraints + iVar16;                   an index
+        #
+        # The block's real defining use had already been rewritten by the chain
+        # rule above, so the index was the first `= y + iVar16;` left, and it
+        # became a SECOND alloca of maxBodies words: the remainder iteration
+        # cleared a bit through an uninitialised stack word and left that
+        # constraint flagged, out of every later partition. It compiled, and
+        # MdtPartition diverged on all three scenes from step 1 and faulted the
+        # ragdoll scene's substitution, for a reason nobody had found
+        # (../proven.txt ALLOCA-SHIFT-LIVE-RANGE). The live range ends, textually
+        # as in materialise_unrounded_alloca, at the first assignment of the
+        # variable after its size assignment (a `for (var = 0;` header included);
+        # a site past that end is not the block.
+        #
+        # ⚠ ONLY THE END, AND THAT BOUND IS MEASURED. A site BEFORE the size
+        # assignment is no defining use either, and a start bound would say so —
+        # but corpus-wide it moves exactly one other object, MeAssetDBXMLOutput_1_0,
+        # and leaves it no better: KaFileWriteXML_1_0 reuses iVar11 as a loop index
+        # and then as its THIRD alloca's size, and the generic collapse below drops
+        # `+ iVar11` from an index as though it were a shift, so its remainder
+        # iteration reads a stray local either way. That writer is in code neither
+        # UT2004 nor Unreal II enters and no gate exercises it; it is recorded open
+        # in ../docs/STATE.md (2026-11-26) rather than half-repaired here.
+        def live_range(var):
+            size = re.search(r'(?<![\w.>])' + re.escape(var) + r'\s*=\s*-[^;\n]*;', body)
+            if not size:
+                return 0, len(body)
+            later = re.search(r'(?<![\w.>])' + re.escape(var) + r'\s*=(?!=)',
+                              body[size.end():])
+            return 0, size.end() + (later.start() if later else len(body))
+
         for var in neg:
-            def sub_bare(m, var=var):
-                nonlocal n
-                if var in allocated and m.group(1) == alloca_base.get(var):
-                    n += 1
-                    return f'= kd_alloca_{var};'
+            span = live_range(var)
+            bare = re.compile(r'=\s*(?:\([^()]*\)\s*)?\(?\s*(?:\(int\)\s*)?'
+                              r'&?(\w+)\s*\+\s*' + re.escape(var) + r'\s*\)?\s*;')
+            site = next((m for m in bare.finditer(body)
+                         if span and span[0] <= m.start() < span[1]), None)
+            if site is None:
+                continue
+            if var in allocated and site.group(1) == alloca_base.get(var):
+                rep = f'= kd_alloca_{var};'
+            else:
                 expr, mult, add = neg[var]
-                n += 1
                 allocated.add(var)
-                alloca_base.setdefault(var, m.group(1))
-                return (f'= (kd_alloca_{var} = '
-                        f'(char *)alloca((size_t)({expr}) * {mult} + {add}));')
-            body = re.sub(r'=\s*(?:\([^()]*\)\s*)?\(?\s*(?:\(int\)\s*)?'
-                          r'&?(\w+)\s*\+\s*' + re.escape(var) + r'\s*\)?\s*;',
-                          sub_bare, body, count=1)
+                alloca_base.setdefault(var, site.group(1))
+                rep = (f'= (kd_alloca_{var} = '
+                       f'(char *)alloca((size_t)({expr}) * {mult} + {add}));')
+            n += 1
+            body = body[:site.start()] + rep + body[site.end():]
 
         # ---- AN ALLOCA WHOSE BLOCK IS NEVER ASSIGNED TO A POINTER ----------
         #
@@ -948,8 +995,21 @@ def relocation_targets(obj, per_function=False):
     return found
 
 
+# {object: {mangled: name}} — the constructor/destructor variants main() EMITS
+# under a name of their own, and only those.
+_VARIANTS_OF = {}
+
+
 def function_extents(obj):
-    """[(short_name, start, end)] for every function the object defines."""
+    """[(short_name, start, end)] for every function the object defines.
+
+    A constructor/destructor variant that main() emits under a name of its own
+    (gen_vtables.structor_variants) is listed under THAT name, so the
+    per-function lookups — relocation_targets' above all, which is what turns
+    `(*__Unwind_Resume)(p)` back into `(MeMemoryAPI.destroy)(p)` — find its
+    byte range under the banner it is emitted with. A variant main() does not
+    emit keeps the shared short name, as before."""
+    variants = _VARIANTS_OF.get(obj, {})
     out = subprocess.run(['nm', '--print-size', '--defined-only', obj],
                          capture_output=True, text=True).stdout
     rows = []
@@ -962,8 +1022,8 @@ def function_extents(obj):
     dem = subprocess.run(['c++filt'] + [n for _, _, n in rows],
                          capture_output=True, text=True).stdout.split('\n')
     ext = []
-    for (value, size, _mangled), d in zip(rows, dem):
-        short = re.sub(r'.*::', '', d.split('(')[0]).strip()
+    for (value, size, mangled), d in zip(rows, dem):
+        short = variants.get(mangled) or re.sub(r'.*::', '', d.split('(')[0]).strip()
         if short:
             ext.append((short, value, value + size))
     return ext
@@ -8629,8 +8689,64 @@ def main():
     # thunk plus the real definition. Emitting both yields two incompatible
     # forward declarations and the translation unit stops compiling. Keep the
     # largest body, which is always the real one.
+    #
+    # ★ EXCEPT A C++ CONSTRUCTOR OR DESTRUCTOR, WHERE EACH COPY IS ITS OWN
+    # FUNCTION. gcc emits D2/D1/D0 (base, complete, deleting) as three bodies
+    # that c++filt — and Ghidra's banner — call by one name. `CxSmallSort.o`
+    # holds all three, and keeping the largest kept only the DELETING one,
+    # which gen_vtables then put in BOTH destructor slots of the table; slot 0
+    # is the complete-object destructor, and CxSmallSort::Delete calls it and
+    # then frees the object itself. Every McdSpaceDestroy freed the space twice
+    # (../proven.txt STRUCTOR-VARIANTS). Where the dump has exactly one body
+    # per variant the object defines, they are paired in ADDRESS order (the
+    # dump is in address order: DumpDecomp walks getFunctions(true)), and the
+    # pairing is CHECKED, not assumed: the deleting variant, and only it, must
+    # call operator delete. A variant keeps its own name from
+    # gen_vtables.structor_variants, the rule the table's slots are named by,
+    # and its own mangled symbol; the one that always had the plain name keeps
+    # it, so nothing else in the tree is renamed.
+    variant_names, structor_groups = gen_vtables.structor_variants(args.object)
+    fns = list(split_functions(text))
+    pairs = {}
+    for short, (qualified, syms) in structor_groups.items():
+        bodies = [b for n, b in fns if n == short]
+        if len(bodies) != len(syms):
+            continue
+        dels = [bool(re.search(r'\b(?:operator_delete|_ZdlPv)\s*\(', strip_comments(b)))
+                for b in bodies]
+        kinds = [gen_vtables.structor_kind(s) for s in syms]
+        if any(k[0] == 'D' and d != (k == 'D0') for d, k in zip(dels, kinds)):
+            print(f'  ! {short}: {len(syms)} variants, but operator delete is not in '
+                  f'the deleting one alone — kept the largest body only', file=sys.stderr)
+            continue
+        pairs[short] = (qualified, syms)
+    nm_kind = {}
+    for line in subprocess.run(['nm', '--defined-only', args.object],
+                               capture_output=True, text=True).stdout.splitlines():
+        p = line.split()
+        if len(p) >= 3:
+            nm_kind[p[-1]] = p[-2]
     by_name = {}
-    for name, body in split_functions(text):
+    seen = collections.Counter()
+    for name, body in fns:
+        if name in pairs:
+            qualified, syms = pairs[name]
+            sym = syms[seen[name]]
+            seen[name] += 1
+            if sym in variant_names:
+                vname = variant_names[sym]
+                brace = body.find('\n{')
+                body = re.sub(re.escape(qualified) + r'(?=\s*\()', vname,
+                              body[:brace], count=1) + body[brace:]
+                by_name[vname] = body
+                exported.add(vname)
+                real_symbol_of[vname] = sym
+                _VARIANTS_OF.setdefault(args.object, {})[sym] = vname
+                if nm_kind.get(sym) in ('W', 'w'):
+                    weak_symbols.add(vname)
+                continue
+            by_name[name] = body
+            continue
         if name not in by_name or len(body) > len(by_name[name]):
             by_name[name] = body
 

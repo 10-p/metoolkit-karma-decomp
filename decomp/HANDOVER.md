@@ -1391,6 +1391,11 @@ python3 tools/spill_scan.py /tmp/kd_out/allobj /tmp/kd_build lab/allobj
 # reported a hit on every aggregate and McdSpace miss. proven.txt FLOAT-SENTINEL-COMPARISONS.
 ./test/standalone/float_sentinel.sh
 
+# McdSpace's whole life — create, insert, freeze, pairs, remove, line-segment queries, the model
+# iterator, destroy — at LP64 and i386 against the shipped archives. UT2004 enters none of it; Unreal II
+# found a double free and three LP64 faults there. proven.txt STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS.
+./test/standalone/mcdspace_lp64.sh
+
 # and CHECK 2, the deliverable: a metoolkit with NO shipped member in it. §12.
 ./test/standalone/make_dropin_metoolkit.sh /tmp/kd_build ../metoolkit \
         $UT2004_RUN_DIR/dropin-metoolkit

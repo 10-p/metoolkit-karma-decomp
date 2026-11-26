@@ -72,6 +72,19 @@ same way. The generator now spells each as the float the shipped instruction rea
 `test/standalone/float_sentinel.sh` drives them at the sentinel against MathEngine's library. The web
 artefact changes in nine objects, in those comparisons only. Details: `docs/STATE.md`, 2026-11-17.
 
+## Found 2026-11-26 by a second game, Unreal II
+
+**Repaired: five defects in code UT2004 never enters.** Unreal II's native port links this product, and its
+engine and Golem ragdolls use MathEngine's own broadphase (`McdSpace` and its axis sort, `CxSmallSort`), its
+stepper (`MdtWorldStep`) and its contact-group handler (`MstSetWorldHandlers`), which UT2004 replaces with its
+own. There: every `McdSpaceDestroy` freed the space twice (every width, the web included: the vtable's
+complete-object slot held the deleting destructor); `MdtUpdatePartitions` cleared a flag through an
+uninitialised stack word (every width — and it is why MdtPartition diverged on every scene here, from step 1);
+and at 64-bit `CxSmallSort::New` and `Remove`, McdSpace's line-segment queries and its model iterator walked the
+record table at its 32-bit shape, and a destroyed contact group's pointer was cleared by four bytes. Each is
+repaired in the generator; `test/standalone/mcdspace_lp64.sh` is the new gate for the space. UT2004's physics is
+unchanged (the trace gate reads the same `c31ed77b7323` before and after). Details: `docs/STATE.md`, 2026-11-26.
+
 ## What is still open — and all of it is BEYOND UT2004
 
 None of the following affects the game. They are listed so that "complete" is a precise claim and
@@ -107,10 +120,17 @@ proven inert rather than modelled.
 because a whole-function rule cannot separate two live ranges of one Ghidra local. The live-range
 guard added on 2026-09-02 is the tool to revisit them with. Both are in code the game does not enter.
 
-**7. McdSpace's line-segment queries fault at 64-bit.** They walk the space's `CxSmallSortRep` list
-with the 32-bit element size (`0x98`, four sites in `McdSpace.c`). UT2004 never enters McdSpace (the
-execution census: 0 of its 34 functions over an Onslaught and a DeathMatch match); the engine has its
-own broadphase. `test/standalone/float_sentinel.sh` reports its McdSpace cases at 64-bit as not run.
+**7. ~~McdSpace's line-segment queries fault at 64-bit.~~ Repaired 2026-11-26** (the four `0x98` sites in
+`McdSpace.c`, with CxSmallSort's own; `float_sentinel.sh` runs its McdSpace cases at 64-bit again and
+`mcdspace_lp64.sh` gates the space). Still open in the same object, and reached by neither game: the marker
+moves' culling-table branch reads the other record's culling fields through `Link`-typed indices
+(`pLVar12[2].mPrev`, `pLVar12[3].mNext`), which `fix_index_layout` declines as "a traversal, not an object".
+Read as wrong at 64-bit by the Unreal II port, not measured here; only a model inserted WITH a culling table
+reaches it, and neither UT2004 nor Unreal II inserts one.
+
+**8. `MeAssetDBXMLOutput`'s `KaFileWriteXML_1_0` (the .ka asset writer) is mis-recovered.** Its alloca model
+takes a `sprintf` cursor for its first block and drops a loop index Ghidra reused as a later block's size.
+Neither game writes `.ka` files; no gate exercises it. `docs/STATE.md`, 2026-11-26.
 
 ---
 

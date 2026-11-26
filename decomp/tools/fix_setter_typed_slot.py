@@ -334,8 +334,24 @@ def main():
                                      offset_of(tag, name, 64, inc))))
 
         # (b) straight off the member: `(kd_iptr)X->FIELD + K`
+        #
+        # ⚠⚠ AND (5) IS ABOUT THE WIDTH HERE TOO, which this clause did not ask
+        # until a game destroyed a contact group. `DestroyContactGroupReferences`
+        # — the handler MstSetWorldHandlers installs — clears the pair's
+        # `responseData`, a POINTER, with
+        #
+        #     *(undefined4 *)((kd_iptr)c->generator + 0x18) = 0;
+        #
+        # and moving `0x18` to `offsetof(McdModelPair, responseData)` fixed where
+        # the store lands and left it four bytes wide: at LP64 the high half stayed,
+        # the pair still "had" its dead group, and MstBridgeUpdateTransitions reset
+        # that group and faulted (../proven.txt LP64-SLOT-STORE-WIDTH). Where the
+        # site is an access `*(T *)(…)` whose T is the member's i386 width and the
+        # member is wider at LP64, the access takes the member's own type. UT2004
+        # installs its own handler and never reaches this one.
         for field, tag in by_field.items():
-            for s in re.finditer(r'\(\s*kd_iptr\s*\)\s*(?P<b>[\w>.\-]+?)->%s\s*\+\s*'
+            for s in re.finditer(r'(?P<acc>\*\s*\(\s*(?P<ty>[\w ]+?)\s*\*\s*\)\s*\(\s*)?'
+                                 r'\(\s*kd_iptr\s*\)\s*(?P<b>[\w>.\-]+?)->%s\s*\+\s*'
                                  r'(?P<off>0x[0-9a-f]+|\d+)' % re.escape(field), text):
                 off = int(s.group('off'), 0)
                 name = member_at(tag, off, 32, inc)
@@ -344,14 +360,26 @@ def main():
                     declines.append('%-24s %s->%s + %d is not a member start of %s'
                                     % (fn, s.group('b'), field, off, tag))
                     continue
-                if offset_of(tag, name, 32, inc) == offset_of(tag, name, 64, inc):
+                moved = offset_of(tag, name, 32, inc) != offset_of(tag, name, 64, inc)
+                w32 = field_width(tag, name, 32, inc)
+                w64 = field_width(tag, name, 64, inc)
+                acc_w = (probe('char kd_probe[sizeof(%s) + 1];\nint kd_force = &kd_probe;\n'
+                               % s.group('ty'), 32, inc) if s.group('acc') else None)
+                widen = (acc_w is not None and acc_w == w32 and w64 is not None and w64 != w32)
+                if not moved and not widen:
                     continue
                 rep = ('(kd_iptr)%s->%s + ((int)((char *)&((%s *)0)->%s - (char *)0))'
                        % (s.group('b'), field, tag, name))
+                if widen:
+                    rep = ('*(__typeof__(((%s *)0)->%s) *)(' % (tag, name)) + rep
+                elif s.group('acc'):
+                    rep = s.group('acc') + rep
                 edits.append((s.start(), s.end(), [rep],
-                              '%-24s %s->%s + %d -> offsetof(%s, %s)   LP64 %d'
+                              '%-24s %s->%s + %d -> offsetof(%s, %s)   LP64 %d%s'
                               % (fn, s.group('b'), field, off, tag, name,
-                                 offset_of(tag, name, 64, inc))))
+                                 offset_of(tag, name, 64, inc),
+                                 ('   access %s -> the member\'s own type (%d bytes at LP64)'
+                                  % (s.group('ty'), w64)) if widen else '')))
 
         n0 = fixed
         for start, end, reps, note in sorted(edits, key=lambda e: -e[0]):

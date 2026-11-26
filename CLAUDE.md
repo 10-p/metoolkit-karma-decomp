@@ -23,6 +23,9 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
 2026-11-16: 64-bit ragdoll traces repaired (IxSphylLineSegment, LP64-LINESEG-REGISTRATION)
 2026-11-17: float sentinels compared as floats at every width, web included (FLOAT-SENTINEL-COMPARISONS):
             a missed ragdoll bone is a miss again · run-standalone 14 gates with float-sentinel
+2026-11-26: a second game (Unreal II) enters McdSpace, MdtWorldStep and Mst's handlers, which UT2004 never
+            does; five defects there repaired in the generator (STRUCTOR-VARIANTS, ALLOCA-SHIFT-LIVE-RANGE,
+            LP64-CXSMALLSORT-RECORDS, LP64-SLOT-STORE-WIDTH) · run-standalone 15 gates with mcdspace-lp64
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This
@@ -127,6 +130,11 @@ These have each cost this project real time. They are not hypothetical.
   212) and every arithmetic use reading as doubles: there the double moves a comparison's boundary off
   one float value, or a product's last bit, and a change would touch the web artefact of every object
   that has one. A stored sentinel the shipped code holds both ways stops the regeneration; read it.
+- **One demangled name can be three functions.** gcc emits a destructor as D0/D1/D2 (deleting, complete,
+  base) and c++filt calls all three `Foo::~Foo`. The generator once kept one body per name and put the
+  DELETING destructor in the vtable's complete-object slot: every `McdSpaceDestroy` freed the space twice,
+  at every width, through 145/145 byte-identical, because UT2004 never destroys a space. A gate that only a
+  game you have not run would fail is not a gate for that code. `proven.txt` STRUCTOR-VARIANTS.
 - **Per-object gates are blind to integration defects.** `difftest_pair.sh` substitutes the
   interaction object and links the GEOMETRY objects from the shipped library, so a broken
   `McdSphereGetRadius` is never in the loop. "145 objects pass" is a statement about 145

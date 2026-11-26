@@ -31,6 +31,8 @@ extern void operator_delete(void *)
 /* ---- forward declarations ---- */
 static void __thiscall CxSmallSort__lsda_exception_table_00010000(CxSmallSort *this,int inNObjects,int inNPairs);
 void __thiscall kd_CxSmallSort__CxSmallSort(CxSmallSort *this,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSortC1Eii");
+void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD2Ev");
+void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD1Ev");
 void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD0Ev");
 void __thiscall kd_CxSmallSort__Delete(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSort6DeleteEv");
 CxSmallSort * kd_CxSmallSort__New(McdFramework *fwk,MeU8 inAxes,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSort3NewEP13_McdFrameworkhii");
@@ -78,7 +80,7 @@ KD_WEAK_DATA const void *kd_ZTV11CxSmallSort[4]
     KD_MANGLED("_ZTV11CxSmallSort") = {
         (const void *)0,
         (const void *)kd_ZTI11CxSmallSort,
-        (const void *)&kd_CxSmallSort__dtor_CxSmallSort,
+        (const void *)&kd_CxSmallSort__dtor_complete_CxSmallSort,
         (const void *)&kd_CxSmallSort__dtor_CxSmallSort
     };
 
@@ -261,6 +263,34 @@ LAB_00010206:
   return;
 }
 
+/* ---- CxSmallSort__dtor_base_CxSmallSort (exported as kd_CxSmallSort__dtor_base_CxSmallSort, asm label "kd_CxSmallSort__dtor_base_CxSmallSort") ---- */
+void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this,int __in_chrg)
+
+{
+  MeU8 *pMVar1;
+  
+  pMVar1 = (this->mPairState).mArray;
+  this->_vptr_CxSmallSort = (_func_int_varargs **)&PTR__CxSmallSort_00011f20;
+  if (pMVar1 != (MeU8 *)0x0) {
+    (MeMemoryAPI.destroy)(pMVar1);
+  }
+  return;
+}
+
+/* ---- CxSmallSort__dtor_complete_CxSmallSort (exported as kd_CxSmallSort__dtor_complete_CxSmallSort, asm label "kd_CxSmallSort__dtor_complete_CxSmallSort") ---- */
+void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this,int __in_chrg)
+
+{
+  MeU8 *pMVar1;
+  
+  pMVar1 = (this->mPairState).mArray;
+  this->_vptr_CxSmallSort = (_func_int_varargs **)&PTR__CxSmallSort_00011f20;
+  if (pMVar1 != (MeU8 *)0x0) {
+    (MeMemoryAPI.destroy)(pMVar1);
+  }
+  return;
+}
+
 /* ---- ~CxSmallSort (exported as kd_CxSmallSort__dtor_CxSmallSort, asm label "kd_CxSmallSort__dtor_CxSmallSort") ---- */
 void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg)
 
@@ -332,7 +362,7 @@ CxSmallSort * kd_CxSmallSort__New(McdFramework *fwk,MeU8 inAxes,int inNObjects,i
 LAB_000104e2:
     this->mFreeIDs[uVar8] = (uVar8 ^ 0xffffffff) + this->mModelMax;
     uVar8 = uVar8 + 1;
-    *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+    *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
     iVar9 = iVar9 + (int)sizeof(CxSmallSortRep);
     if (inNObjects <= (int)uVar8) goto LAB_0001059a;
   }
@@ -346,22 +376,22 @@ LAB_000104e2:
       uVar8 = (uint)(2 < uVar5);
       this->mFreeIDs[uVar8] = (uVar8 ^ 0xffffffff) + this->mModelMax;
       uVar8 = uVar8 + 1;
-      *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+      *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
       iVar9 = iVar9 + (int)sizeof(CxSmallSortRep);
     }
     goto LAB_000104e2;
   }
   do {
     this->mFreeIDs[uVar8] = (uVar8 ^ 0xffffffff) + this->mModelMax;
-    *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+    *(undefined4 *)((kd_iptr)this->mRepList->mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
     this->mFreeIDs[uVar8 + 1] = (uVar8 + 1 ^ 0xffffffff) + this->mModelMax;
-    *(undefined4 *)((kd_iptr)this->mRepList[1].mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+    *(undefined4 *)((kd_iptr)this->mRepList[1].mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
     this->mFreeIDs[uVar8 + 2] = (uVar8 + 2 ^ 0xffffffff) + this->mModelMax;
     uVar5 = uVar8 + 3;
     uVar8 = uVar8 + 4;
-    *(undefined4 *)((kd_iptr)this->mRepList[2].mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+    *(undefined4 *)((kd_iptr)this->mRepList[2].mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
     this->mFreeIDs[uVar5] = (uVar5 ^ 0xffffffff) + this->mModelMax;
-    *(undefined4 *)((kd_iptr)this->mRepList[3].mAABBMarkers + iVar9 + -0x18) = 0xffffffff;
+    *(undefined4 *)((kd_iptr)this->mRepList[3].mAABBMarkers + iVar9 + (((int)((char *)&((CxSmallSortRep *)0)->mID - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)))) = 0xffffffff;
     iVar9 = iVar9 + 4 * (int)sizeof(CxSmallSortRep);
   } while ((int)uVar8 < inNObjects);
 LAB_0001059a:
@@ -688,13 +718,13 @@ bool __thiscall kd_CxSmallSort__Remove(CxSmallSort *this,MeI32 inID)
         if (this->mNAxes == ((byte)((int)(uint)pMVar6[iVar9] >> (sbyte)(uVar5 << 2)) & 0xf)) {
           McdModelPairManagerDeactivate
                     (this->mManager,this->mRepList[inID].mModel,
-                     *(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30));
+                     *(void **)((kd_iptr)(this->mRepList->mAABBMarkers + -1) + local_30 + (((int)((char *)&((CxSmallSortRep *)0)->mModel - (char *)0)) - ((int)((char *)&((CxSmallSortRep *)0)->mAABBMarkers - (char *)0)) - (-1) * (int)sizeof(((CxSmallSortRep *)0)->mAABBMarkers[0]))));
           pMVar6 = (this->mPairState).mArray;
         }
                     
         iVar10 = iVar10 + 1;
         pMVar6[iVar9] = pMVar6[iVar9] & (byte)(0xf0 >> (sbyte)(uVar5 << 2));
-        local_30 = local_30 + 0x98;
+        local_30 = local_30 + (int)sizeof(CxSmallSortRep);
         iVar9 = this->mModelMax;
       } while (iVar10 < iVar9);
     }

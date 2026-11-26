@@ -207,6 +207,14 @@ run lineseg-lp64 "every line-segment intersection at LP64, against the shipped l
 run float-sentinel "every float-sentinel comparison at the sentinel, against the shipped library" -- \
     "$KD_T_STD/float_sentinel.sh"
 
+# McdSpace and its axis-sort broadphase through every entry point a game that keeps its own space calls —
+# create, insert, freeze, the pairs, remove, the line-segment queries, the model iterator, destroy — at LP64
+# and i386 against the shipped library. UT2004 enters none of it, so nothing else here does; a game that does
+# (Unreal II) found a double free and three LP64 faults in it (proven.txt STRUCTOR-VARIANTS,
+# LP64-CXSMALLSORT-RECORDS).
+run mcdspace-lp64 "McdSpace's whole life at LP64 and i386, against the shipped library" -- \
+    "$KD_T_STD/mcdspace_lp64.sh"
+
 # --- summary ----------------------------------------------------------------
 printf '\n\033[1m== run-standalone ==\033[0m\n'
 printf '  %d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"

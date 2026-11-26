@@ -409,6 +409,12 @@ address point as controls the scene MUST notice.
     test/standalone/scene_chain.c test/standalone/scene_ragdoll.c test/standalone/scene_boxes_on_plane.c
 ```
 
+⚠ **IT DOES NOT MEASURE ANYTHING ON THE CURRENT TREE, and says so.** Measured 2026-11-26 at 69ec365: it
+stopped at `HERE: unbound variable` (a name the 2.44 path shim replaced; it is `KD_ROOT` now), and with that
+repaired it prints "the store was repaired but no dispatch uses it — nothing to A/B": `keaLCPSolver.c`
+carries 14 repaired vptr stores, and the dispatch spelling this script devirtualises is no longer the one
+the tree has. Until the pattern is brought up to date the vtable dispatch is gated by the scenes alone.
+
 ### `make_dropin_metoolkit.sh` — CHECK 2, the deliverable
 
 A metoolkit tree with **no shipped member in it**: the hull archive swapped wholesale, all 145
@@ -750,6 +756,41 @@ Measured on the tree before the generator typed the sentinels, then after: befor
 differences — aggregate-miss (c32, c64), the four McdSpace misses (c32), simplify-all-infinite (c32,
 c64), boxbox-giant and sphylbox-giant (c32, c64); after **PASS**, 0 differences, the five McdSpace
 cases at LP64 reported as not run.
+
+### `mcdspace_lp64.sh` — McdSpace's whole life, at LP64 and i386, against the SHIPPED library
+
+```bash
+./test/standalone/mcdspace_lp64.sh                                        # the product tree, ~1 min
+KD_MCDSPACE_SRC=/tmp/kd_lp64/allobj ./test/standalone/mcdspace_lp64.sh    # a post-passed generator tree
+KD_KEEP=1 ./test/standalone/mcdspace_lp64.sh                              # keep the binaries and outputs
+# the NDK's clang as the candidate (a static bionic executable; x86_64 runs on the host) — where
+# CxSmallSort::New's free records first faulted, in an Android build of Unreal II
+KD_CC64=$KD_NDK/x86_64-linux-android24-clang KD_LIBS64="-lc++abi -lm" KD_LDFLAGS64=-static \
+  ./test/standalone/mcdspace_lp64.sh
+```
+
+UT2004 has its own broadphase and enters none of McdSpace's 34 functions, so until this gate nothing here
+created, filled, queried or destroyed a space at any width. Unreal II's engine and its Golem ragdolls do
+all of it every level (`McdSpaceAxisSortCreate`, Insert, Update, Freeze, Remove, Destroy, and
+`MstBridgeUpdateContacts`' pair walk every step), and found four defects in that code, each a fault.
+`mcdspace_lp64.c` drives the space the way such a game does, with four spheres on the x axis (two
+overlapping pairs; a set of pairs is one exact float mask), through eleven cases: the pairs reported
+(hello, then staying), removing the lower and the higher model of an overlapping pair (Remove's two
+loops), freezing a model, the three line-segment queries, the model iterator, disabling and enabling a
+pair, and `McdSpaceDestroy` emptied and full. Same three builds, poisoning and comparator as
+`float_sentinel.sh` (it reuses `float_sentinel_compare.py`). ★ Each case runs in a CHILD PROCESS, so one
+that faults reads `ret -1000-signal` (`-1006` an abort, `-1011` a segfault) and the rest still run.
+
+```
+main (69ec365), gcc        c32 space-destroy -1006: glibc stops the double free (the table's slot 0 was
+                           the deleting destructor; every width, web included)
+                           c64 space-remove-low -1011 (Remove's second loop read the i386 stride);
+                           the four lineseg cases -1011, space-iterate the wrong models (the i386 walk)
+main, NDK clang x86_64     c64: all eleven -1011 (New marked its free records through mDynamic; clang
+                           tests the bool's low bit, the model is never linked, the walk faults)
+```
+
+On the tree of this commit it FAILS, as above; the next commit repairs the generator.
 
 ---
 

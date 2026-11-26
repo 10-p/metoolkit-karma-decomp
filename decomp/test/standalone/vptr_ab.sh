@@ -49,7 +49,7 @@ CF="-m32 -O2 -fno-pic -fno-strict-aliasing -std=gnu99 -w -Wno-int-conversion"
 CF="$CF -Wno-incompatible-pointer-types -DLINUX -I$KD_MD_INC $IF"
 
 # ---- generate the devirtualised source and the two controls -----------------
-python3 - "$CDIR/$OBJ.c" "$CORPUS" "$HERE" "$W" <<'PYEOF' || exit 1
+python3 - "$CDIR/$OBJ.c" "$CORPUS" "$KD_ROOT" "$W" <<'PYEOF' || exit 1
 import os, re, subprocess, sys
 src_path, corpus, here, work = sys.argv[1:5]
 sys.path.insert(0, os.path.join(here, 'tools'))

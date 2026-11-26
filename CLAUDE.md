@@ -26,6 +26,8 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
 2026-11-26: a second game (Unreal II) enters McdSpace, MdtWorldStep and Mst's handlers, which UT2004 never
             does; five defects there repaired in the generator (STRUCTOR-VARIANTS, ALLOCA-SHIFT-LIVE-RANGE,
             LP64-CXSMALLSORT-RECORDS, LP64-SLOT-STORE-WIDTH) · run-standalone 15 gates with mcdspace-lp64
+2026-11-26: and three wasm32 traps there: calls through Ghidra's `code` take their callee's type
+            (STRUCTOR-THIS-ALONE, WASM-CODE-CALLS) · mcdspace-lp64 runs its cases under node as well
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This
@@ -135,6 +137,12 @@ These have each cost this project real time. They are not hypothetical.
   DELETING destructor in the vtable's complete-object slot: every `McdSpaceDestroy` freed the space twice,
   at every width, through 145/145 byte-identical, because UT2004 never destroys a space. A gate that only a
   game you have not run would fail is not a gate for that code. `proven.txt` STRUCTOR-VARIANTS.
+- **A call through Ghidra's `code` is inert at every native width and a trap on wasm32.** `typedef int code();`
+  asks for an `int` and takes its arity from the call; i386 cdecl ignores both, a wasm `call_indirect` checks
+  both. `CxSmallSort::Delete`'s slot call, `McdBatchIntersectBucket`'s four-argument `intersectFn` (two alignment
+  pushes read as arguments) and `MePoolMallocPutStruct` passed every i386 and LP64 gate and trapped in Unreal
+  II's web build. `code_call_check.py` counts them; `mcdspace_lp64.sh`'s wasm32 leg executes them.
+  `proven.txt` STRUCTOR-THIS-ALONE, WASM-CODE-CALLS.
 - **Per-object gates are blind to integration defects.** `difftest_pair.sh` substitutes the
   interaction object and links the GEOMETRY objects from the shipped library, so a broken
   `McdSphereGetRadius` is never in the loop. "145 objects pass" is a statement about 145

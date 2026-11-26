@@ -490,7 +490,7 @@ MeBool kd_McdBatchIntersectBucket(McdBatchContext *context,int type1,int type2)
     }
     else {
       m1.frame = m2.frame;
-      (*pcVar2)(r.pair,&r,iVar7,iVar7);
+      (*(int (*)(McdModelPair *, McdIntersectResult *))pcVar2)(r.pair,&r);
     }
     pMVar4->pair->m_cachedData = p.m_cachedData;
     pMVar3->contacts = pMVar1->contacts + pMVar1->contactCount;

@@ -7801,6 +7801,200 @@ def prototype_indirect_calls(body):
     return ''.join(out), n
 
 
+def type_vptr_field_calls(text, declared):
+    """Give a virtual call through a `code **` vptr FIELD the type of the slot's function.
+
+    Returns (text, n, notes). gen_typedb declares a polymorphic class's vptr from its DWARF,
+    `int (**)(void)`, so kd_types.h has `code **_vptr_CxSmallSort;` and the dispatch reads
+
+        (**this->_vptr_CxSmallSort)(this);                 CxSmallSort::Delete, slot 0
+
+    — an unprototyped call, `(i32) -> i32` on wasm32, to a slot that holds a `void`
+    function. wasm checks the type of every `call_indirect`, and it trapped: "function
+    signature mismatch" in McdSpaceDestroy, the moment Unreal II's web build left its first
+    level. UT2004 never destroys a space, so its web build never asked.
+
+    The slot is READ, not inferred: this unit's own `kd_ZTV<class>` (gen_vtables, from the
+    object's relocations) names the function each slot holds, and this unit declares it. The
+    call is cast to that declaration's own type (`__typeof__(&kd_fn)`), and arguments past its
+    parameter count are dropped; a slot holding a function another object defines (an
+    `kd_ext_` entry, declared `void (void)`) is left alone and reported, as is a call with
+    fewer arguments than the slot's function takes. Corpus-wide one call has this shape."""
+    n, notes = 0, []
+    pat = re.compile(r'\(\s*\*\s*(?:\*\s*(?P<e0>[\w.>\-]+?->_vptr_(?P<c0>\w+))'
+                     r'|(?P<ek>[\w.>\-]+?->_vptr_(?P<ck>\w+))\s*\[\s*(?P<k>\d+)\s*\])\s*\)\s*\(')
+    out, i = [], 0
+    for m in pat.finditer(text):
+        if m.start() < i:
+            continue
+        cls = m.group('c0') or m.group('ck')
+        expr = m.group('e0') or m.group('ek')
+        k = int(m.group('k')) if m.group('k') else 0
+        vt = re.search(r'kd_ZTV\d+' + re.escape(cls) + r'\s*\[\s*\d+\s*\]\s*KD_MANGLED\([^)]*\)\s*='
+                       r'\s*\{(.*?)\}\s*;', declared, re.S)
+        if not vt:
+            notes.append(f'{expr} slot {k}: no kd_ZTV for {cls} in this unit — left alone')
+            continue
+        entries = [e.strip() for e in _split_arguments(vt.group(1))]
+        slot = entries[2 + k] if 2 + k < len(entries) else ''
+        fm = re.fullmatch(r'\(const void \*\)&(kd_\w+)', slot)
+        if not fm or fm.group(1).startswith('kd_ext_'):
+            notes.append(f'{expr} slot {k}: `{slot}` is not a function this unit declares — '
+                         'left alone')
+            continue
+        fn = fm.group(1)
+        d = re.search(r'(?m)^[^\n;]*\b' + re.escape(fn) + r'\s*\(([^()]*)\)[^;\n]*;', declared)
+        if not d:
+            notes.append(f'{expr} slot {k}: {fn} is not declared before its use — left alone')
+            continue
+        params = [p for p in _split_arguments(d.group(1)) if p.strip()]
+        if len(params) == 1 and params[0].strip() == 'void':
+            params = []
+        close = _match_bracket(text, m.end() - 1)
+        if close is None:
+            continue
+        args = [a.strip() for a in _split_arguments(text[m.end():close - 1]) if a.strip()]
+        if len(args) < len(params):
+            notes.append(f'{expr} slot {k}: {len(args)} argument(s) for {fn}\'s '
+                         f'{len(params)} — left alone')
+            continue
+        callee = (f'*{expr}' if m.group('e0') else f'{expr}[{k}]')
+        out.append(text[i:m.start()])
+        out.append(f'(*(__typeof__(&{fn}))({callee}))(' + ','.join(args[:len(params)]) + ')')
+        i = close
+        n += 1
+    out.append(text[i:])
+    return ''.join(out), n, notes
+
+
+_FNPTR_INDEX = {}
+
+
+def fnptr_index(include_dir):
+    """What the public headers say about function-pointer TYPES, read, never inferred:
+
+      typedefs   {typedef name: number of parameters}   `typedef void (MEAPI *T)(void *b);`
+      returns    {function: typedef name}  for a function declared to RETURN one
+      members    {(struct, member): typedef name}  for a struct member declared as one
+      globals    {variable: struct}  from `extern T name;`
+
+    Cached per include directory."""
+    if include_dir in _FNPTR_INDEX:
+        return _FNPTR_INDEX[include_dir]
+    typedefs, returns, members, texts = {}, {}, {}, []
+    if include_dir and os.path.isdir(include_dir):
+        for root, _dirs, files in os.walk(include_dir):
+            for f in sorted(files):
+                if f.endswith('.h'):
+                    try:
+                        texts.append(re.sub(r'/\*.*?\*/', ' ',
+                                            open(os.path.join(root, f), errors='ignore').read(),
+                                            flags=re.S))
+                    except OSError:
+                        pass
+    for txt in texts:
+        for m in re.finditer(r'typedef\s+[\w \*]+?\(\s*(?:MEAPI\s*)?\*\s*(\w+)\s*\)\s*'
+                             r'\(([^()]*)\)\s*;', txt):
+            params = [p for p in _split_arguments(m.group(2)) if p.strip()]
+            if len(params) == 1 and params[0].strip() == 'void':
+                params = []
+            typedefs.setdefault(m.group(1), len(params))
+    for txt in texts:
+        for m in re.finditer(r'(?m)^\s*(?:MEPUBLIC\s+)?(?:const\s+)?(\w+)\s+(?:MEAPI\s+)?(\w+)\s*\(',
+                             txt):
+            if m.group(1) in typedefs:
+                returns.setdefault(m.group(2), m.group(1))
+        for m in re.finditer(r'(?:typedef\s+)?struct\s+(\w+)\s*\{([^{}]*)\}\s*(\w*)\s*;', txt):
+            for mm in re.finditer(r'(?m)^\s*(?:const\s+)?(\w+)\s+(\w+)\s*;', m.group(2)):
+                if mm.group(1) in typedefs:
+                    for tag in (m.group(1), m.group(3)):
+                        if tag:
+                            members.setdefault((tag, mm.group(2)), mm.group(1))
+    _FNPTR_INDEX[include_dir] = (typedefs, returns, members, extern_var_types(include_dir))
+    return _FNPTR_INDEX[include_dir]
+
+
+def type_code_local_calls(body, include_dir):
+    """Give a call through a `code *` LOCAL the type of what the local was loaded from.
+
+    Returns (body, n, notes). `code` is `typedef int code();`, so `(*pcVar2)(s)` asks for
+    an `int` result and takes its arity from the call: inert on i386 cdecl, and on wasm32
+    a `call_indirect` whose type must equal the callee's, result and arity included, or it
+    TRAPS. Three locals the generator left untyped, measured:
+
+        MePoolMallocPutStruct   pcVar2 = MeMemoryAPI.destroy;            (i32)->i32 for (i32)->nil
+        McdBatchIntersectBucket pcVar2 = interactions->intersectFn;      four arguments for two:
+                                (*pcVar2)(r.pair,&r,iVar7,iVar7)          MathEngine's `push %eax;
+                                                                          push %eax` is stack
+                                                                          alignment, not arguments
+        McdSpace / McdLineSegIntersect  pcVar = McdGeometryGetLineSegIntersectFnPtr(g)  (matches)
+
+    A local's type is taken from EVERY assignment to it, and each must state one:
+      - a call to a function the public headers declare to RETURN a function-pointer typedef;
+      - `GLOBAL.member`, where the header declares the global's struct and the member's typedef;
+      - `*(code **)((int)BASE + N)` with BASE produced by a CODE_SLOT_DISPATCH function — the
+        same declared slot table type_code_slot_dispatches reads;
+      - a null constant, which says nothing.
+    One source that states none, or two that state different types, and the local is left
+    alone. Arguments past the type's arity are dropped (the slot rule's precedent); a call
+    with FEWER is left alone. Runs after prototype_indirect_calls, so a call that pass typed
+    from its own argument casts keeps that spelling."""
+    ptrs = set(CODE_PTR_DECL.findall(body))
+    if not ptrs:
+        return body, 0, []
+    typedefs, returns, members, globals_ = fnptr_index(include_dir)
+    n, notes = 0, []
+    for var in sorted(ptrs):
+        sources = [m.group(1).strip() for m in re.finditer(
+            r'(?<![\w.>])' + re.escape(var) + r'\s*=(?!=)\s*([^;]+);', body)]
+        kinds, bad = set(), None
+        for src in sources:
+            src = re.sub(r'^\(\s*code\s*\*\s*\)\s*', '', src).strip()
+            if re.fullmatch(r'\(?\s*(?:\(\s*code\s*\*\s*\))?\s*(?:0x0|0|NULL)\s*\)?', src):
+                continue
+            c = re.fullmatch(r'(\w+)\s*\(.*\)', src, re.S)
+            g = re.fullmatch(r'\(?\s*(\w+)\s*\.\s*(\w+)\s*\)?', src)
+            s = re.fullmatch(r'\*\s*\(\s*code\s*\*\*\s*\)\s*\(\s*\(int\)\s*(\w+)\s*\+\s*'
+                             r'(0x[0-9a-f]+|\d+)\s*\)', src)
+            if c and c.group(1) in returns:
+                kinds.add((returns[c.group(1)], typedefs[returns[c.group(1)]]))
+            elif g and globals_.get(g.group(1)) and \
+                    (globals_[g.group(1)], g.group(2)) in members:
+                td = members[(globals_[g.group(1)], g.group(2))]
+                kinds.add((td, typedefs[td]))
+            elif s and _producer_kind(body, s.group(1)) and \
+                    int(s.group(2), 0) in CODE_SLOT_DISPATCH[_producer_kind(body, s.group(1))]:
+                fnpp, arity = CODE_SLOT_DISPATCH[_producer_kind(body, s.group(1))][int(s.group(2), 0)]
+                kinds.add((fnpp.replace('(**)', '(*)', 1), arity))
+            else:
+                bad = src
+                break
+        if bad is not None or len(kinds) != 1:
+            if sources:
+                notes.append(f'{var}: ' + (f'a source states no type: `{bad[:60]}`'
+                                           if bad is not None else
+                                           f'{len(kinds)} different types: {sorted(kinds)}'))
+            continue
+        fntype, arity = kinds.pop()
+        out, i = [], 0
+        for m in re.finditer(r'\(\s*\*\s*' + re.escape(var) + r'\s*\)\s*\(', body):
+            close = _match_bracket(body, m.end() - 1)
+            if close is None or close < 0:
+                continue
+            args = [a for a in _split_arguments(body[m.end():close - 1]) if a.strip()]
+            if len(args) < arity:
+                notes.append(f'{var}: a call passes {len(args)} argument(s) to a '
+                             f'{arity}-parameter {fntype} — left alone')
+                continue
+            out.append(body[i:m.start()])
+            out.append(f'(*({fntype}){var})(' + ','.join(a.strip() for a in args[:arity]) + ')')
+            i = close
+            n += 1
+        out.append(body[i:])
+        body = ''.join(out)
+    return body, n, notes
+
+
 # Each entry: (diagnostic pattern the rule claims, rewrite function).
 # A rule is offered a line only when GCC reported that exact kind of error on
 # it, so the pattern here is half of the rule's safety argument.
@@ -8726,6 +8920,31 @@ def main():
         p = line.split()
         if len(p) >= 3:
             nm_kind[p[-1]] = p[-2]
+    # ★ AND A VARIANT TAKES `this` ALONE. The dump's prototype is the DWARF's, and gcc
+    # 3.2's DWARF gives every CxSmallSort destructor `(CxSmallSort *this, int
+    # __in_chrg)` — the in-charge flag of the ABSTRACT destructor. The clones gcc
+    # emits for a class with no virtual bases do not take it (Itanium: no VTT, no
+    # in-charge argument), and the shipped object says so: D0, D1 and D2 read
+    # 8(%ebp) and nothing above it, and CxSmallSort::Delete stores `this` alone at
+    # (%esp) before `call *(%edx)`. On i386 the extra parameter is never read; on
+    # wasm32 it is part of the function's type, and the table's slot 0 was called
+    # as (i32) and defined as (i32, i32): "function signature mismatch" in
+    # McdSpaceDestroy (../proven.txt STRUCTOR-THIS-ALONE). Dropped where the body
+    # never names it; a variant whose body does keeps it and is reported.
+    def this_alone(body, sym):
+        if not gen_vtables.structor_kind(sym):
+            return body
+        brace = body.find('\n{')
+        head, rest = body[:brace], body[brace:]
+        for parm in ('__in_chrg', '__vtt_parm'):
+            if not re.search(r',\s*(?:const\s+)?int\s+' + parm + r'\s*\)', head):
+                continue
+            if re.search(r'\b' + parm + r'\b', rest):
+                print(f'  ! {sym}: its body reads {parm} — kept', file=sys.stderr)
+                continue
+            head = re.sub(r',\s*(?:const\s+)?int\s+' + parm + r'\s*\)', ')', head)
+        return head + rest
+
     by_name = {}
     seen = collections.Counter()
     for name, body in fns:
@@ -8733,6 +8952,7 @@ def main():
             qualified, syms = pairs[name]
             sym = syms[seen[name]]
             seen[name] += 1
+            body = this_alone(body, sym)
             if sym in variant_names:
                 vname = variant_names[sym]
                 brace = body.find('\n{')
@@ -8747,6 +8967,7 @@ def main():
                 continue
             by_name[name] = body
             continue
+        body = this_alone(body, real_symbol_of.get(name, ''))
         if name not in by_name or len(body) > len(by_name[name]):
             by_name[name] = body
 
@@ -8827,6 +9048,8 @@ def main():
     n_alloca_fns = 0
     n_alloca_slots = 0
     n_proto_calls = 0
+    n_local_calls = 0
+    local_notes = []
     n_slot_dispatches = 0
     n_saved_elems = 0
     n_agg_copies = 0
@@ -8917,6 +9140,8 @@ def main():
     # forward declarations as well.
     body_text, n_vptr = fix_vptr_store(args.object, body_text, _declared,
                                        read_ghidra_locals(args.input), args.protos)
+    body_text, n_vfield, vfield_notes = type_vptr_field_calls(
+        body_text, _declared + '\n' + '\n'.join(decls))
     # AFTER fix_vptr_store, and the order is the whole of why this is safe.
     # `_vanillaQMatrix` is the corpus's other two-typings site and it is not an
     # external at all — fix_vptr_store resolves it to a local, so that spelling
@@ -9054,6 +9279,10 @@ def main():
         print(f'  {n_vararg_fns} variadic function(s) given a real va_list')
     if n_alloca_fns:
         print(f'  {n_alloca_fns} function(s) needed an alloca frame')
+    if n_vfield or vfield_notes:
+        print(f'  {n_vfield} virtual call(s) through a vptr field typed as the slot\'s function')
+        for x in vfield_notes:
+            print(f'    - {x}')
     if n_proto_calls:
         print(f'  {n_proto_calls} indirect call(s) given a prototype '
               f'(a float argument was being promoted to double)')
@@ -9126,6 +9355,26 @@ def main():
         if n_edits:
             print(f'  {n_edits} line(s) repaired from compiler feedback'
                   + (f', {left} error(s) left' if left else ', clean'))
+    # ---- AFTER THE REPAIR LOOP, because that is where a `code *` local's source gets its
+    # name: `pcVar2 = _DAT_00011010;` becomes `pcVar2 = MeMemoryAPI.destroyAligned;` only
+    # when fix_mislabelled_external answers gcc's "undeclared". Per function, so a local is
+    # typed from the assignments of its own function. The caller compiles the result.
+    final = open(args.output).read()
+    n_local_calls, local_notes, pieces = 0, [], []
+    for fn_name, part in _split_definitions(final):
+        if fn_name is None:                 # the prelude and declarations, not a function
+            pieces.append(part)
+            continue
+        part, nlocal, lnotes = type_code_local_calls(part, args.metoolkit_include)
+        n_local_calls += nlocal
+        local_notes += [f'{fn_name}: {x}' for x in lnotes]
+        pieces.append(part)
+    if n_local_calls:
+        open(args.output, 'w').write(''.join(pieces))
+    if n_local_calls or local_notes:
+        print(f'  {n_local_calls} call(s) through a `code *` local typed from its source')
+        for x in local_notes:
+            print(f'    - {x}')
     print(f'{args.output}: {len(defs)} functions '
           f'({sum(1 for d in decls if d.startswith("static"))} static)'
           + (f', dropped {dropped}' if dropped else ''))

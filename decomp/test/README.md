@@ -728,7 +728,8 @@ is never true. `ghidra_clean.type_float_sentinel_comparisons` spells those compa
 at exactly the sentinel, and compares what the caller sees with MathEngine's archives. Same three
 builds and the same two-pattern poisoning as `lineseg_lp64.sh` (`ref` shipped -m32, `c32` product
 -m32 SSE, `c64` product LP64); `float_sentinel_compare.py` wants `ret` exact, every value the
-reference defines within 1e-3, and c64 bit-identical to c32.
+reference defines within 1e-3, and c64 bit-identical to c32. An optional fourth file (`mcdspace_lp64.sh`'s
+wasm32 candidate) is held to the first two rules only: another compiler and another libm.
 
 ```
 case                      the comparison                         what the defect looked like
@@ -768,6 +769,8 @@ KD_KEEP=1 ./test/standalone/mcdspace_lp64.sh                              # keep
 # CxSmallSort::New's free records first faulted, in an Android build of Unreal II
 KD_CC64=$KD_NDK/x86_64-linux-android24-clang KD_LIBS64="-lc++abi -lm" KD_LDFLAGS64=-static \
   ./test/standalone/mcdspace_lp64.sh
+# the wasm32 candidate as the shipping web build compiles it (the default is the product's -O2)
+KD_WASMFLAGS="-O3 -pthread -DNO_SSE_SUPPORT=1" ./test/standalone/mcdspace_lp64.sh
 ```
 
 UT2004 has its own broadphase and enters none of McdSpace's 34 functions, so until this gate nothing here
@@ -778,9 +781,25 @@ all of it every level (`McdSpaceAxisSortCreate`, Insert, Update, Freeze, Remove,
 overlapping pairs; a set of pairs is one exact float mask), through eleven cases: the pairs reported
 (hello, then staying), removing the lower and the higher model of an overlapping pair (Remove's two
 loops), freezing a model, the three line-segment queries, the model iterator, disabling and enabling a
-pair, and `McdSpaceDestroy` emptied and full. Same three builds, poisoning and comparator as
-`float_sentinel.sh` (it reuses `float_sentinel_compare.py`). ★ Each case runs in a CHILD PROCESS, so one
-that faults reads `ret -1000-signal` (`-1006` an abort, `-1011` a segfault) and the rest still run.
+pair, and `McdSpaceDestroy` emptied and full. Two more drive what such a game's step calls:
+`universe-life` (an `MstUniverse` — space, bridge, world handlers — with two spheres falling on a plane for
+60 steps, one removed the way Unreal II tears a model down, 10 more steps, then `MstUniverseDestroy`: every
+step goes `MstBridgeUpdateContacts` -> `MstHandleCollisions` -> `McdBatchIntersectEach` ->
+`McdBatchIntersectBucket`'s `intersectFn`) and `pool-malloc` (`MePoolMallocAPI`, whose `putStruct` frees
+through `MeMemoryAPI`). Same poisoning and comparator as `float_sentinel.sh` (`float_sentinel_compare.py`),
+and four builds: the three there plus **wasm32**, the product as emcc builds it, run under node (emsdk's
+own, or `KD_NODE`), held to the reference. ★ Each native case runs in a CHILD PROCESS, so one that faults
+reads `ret -1000-signal` (`-1006` an abort, `-1011` a segfault) and the rest still run; each wasm32 case is
+its own node process (wasm has no fork, a trap ends the module), and a trap reads `ret -2000` with the
+runtime's message and the frame it fired in printed above the verdict.
+
+★ **THE wasm32 LEG IS THE ONLY GATE HERE THAT EXECUTES AN INDIRECT CALL WHERE ITS TYPE IS CHECKED.** i386
+cdecl ignores an extra argument and an unread result; a wasm `call_indirect` traps on either. A call through
+Ghidra's `typedef int code();` to a `void` function, or with arguments its callee does not take, is inert
+at every native width and a "function signature mismatch" on the web (`../proven.txt` STRUCTOR-THIS-ALONE,
+WASM-CODE-CALLS). ⚠ Under `KD_WASMFLAGS=-O3…` the link's wasm-opt inlines across the module, so the frame
+printed can be a caller: at 8690c34 `universe-life` traps "in MstUniverseStep", and the `call_indirect` there
+is `McdBatchIntersectBucket`'s four-argument one, inlined.
 
 ```
 main (69ec365), gcc        c32 space-destroy -1006: glibc stops the double free (the table's slot 0 was
@@ -791,6 +810,12 @@ main, NDK clang x86_64     c64: all eleven -1011 (New marked its free records th
                            tests the bool's low bit, the model is never linked, the walk faults)
 after the 2026-11-26       PASS, 11 cases, 0 differences, gcc and NDK clang x86_64 alike
 generator repairs          (proven.txt STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS)
+8690c34, with the wasm32   native 13/13; wasm32 FAIL, 3 traps, at -O2 and at -O3 -pthread: space-destroy in
+leg and the two new cases  CxSmallSort::Delete (slot 0 called (i32)->i32, D1 defined (i32,i32)->nil),
+                           universe-life in McdBatchIntersectBucket (intersectFn called with four arguments),
+                           pool-malloc in MePoolMallocPutStruct (MeMemoryAPI.destroy called for an int)
+after the `code` calls     PASS, 13 cases, 0 differences: gcc, NDK clang x86_64, wasm32 -O2 and -O3 -pthread
+were typed (STRUCTOR-THIS-ALONE, WASM-CODE-CALLS)
 ```
 
 ⚠ **WHAT IT DOES NOT COVER.** A model inserted with a culling table (`McdSpaceInsertModelWithCulling`), whose

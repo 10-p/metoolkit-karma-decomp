@@ -259,7 +259,7 @@ static void MePoolMallocPutStruct(MePool *u,void *s)
     if ((u->u).fixed.structSize == 0) {
       pcVar2 = MeMemoryAPI.destroy;
     }
-    (*pcVar2)(s);
+    (*(MeMemoryFuncPtrDestroy)pcVar2)(s);
     iVar1 = (u->u).malloc.usedStructs;
     if (0 < iVar1) {
       (u->u).fixed.structArray = (void *)(iVar1 + -1);

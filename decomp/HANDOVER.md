@@ -1392,8 +1392,10 @@ python3 tools/spill_scan.py /tmp/kd_out/allobj /tmp/kd_build lab/allobj
 ./test/standalone/float_sentinel.sh
 
 # McdSpace's whole life — create, insert, freeze, pairs, remove, line-segment queries, the model
-# iterator, destroy — at LP64 and i386 against the shipped archives. UT2004 enters none of it; Unreal II
-# found a double free and three LP64 faults there. proven.txt STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS.
+# iterator, destroy — and an MstUniverse's steps, at LP64, i386 and wasm32 (node: the one gate whose
+# indirect calls are type-checked) against the shipped archives. UT2004 enters none of it; Unreal II
+# found a double free, three LP64 faults and three wasm traps there. proven.txt STRUCTOR-VARIANTS,
+# LP64-CXSMALLSORT-RECORDS, STRUCTOR-THIS-ALONE, WASM-CODE-CALLS.
 ./test/standalone/mcdspace_lp64.sh
 
 # and CHECK 2, the deliverable: a metoolkit with NO shipped member in it. §12.

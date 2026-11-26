@@ -400,7 +400,7 @@ int kd_McdSpaceGetLineSegIntersections
           pvVar5 = McdModelGetGeometry(pMVar3);
           pcVar6 = McdGeometryGetLineSegIntersectFnPtr(pvVar5);
           if (pcVar6 != (code *)0x0) {
-            iVar7 = (*pcVar6)(pMVar3,inOrig,inDest,local_20);
+            iVar7 = (*(McdLineSegIntersectFnPtr)pcVar6)(pMVar3,inOrig,inDest,local_20);
             if (iVar7 != 0) {
               local_20->model = pMVar3;
               local_20 = local_20 + 1;
@@ -451,7 +451,7 @@ int kd_McdSpaceGetLineSegFirstIntersection
         iValidModelCount = iValidModelCount + 1;
         pvVar5 = McdModelGetGeometry(pMVar3);
         pcVar6 = McdGeometryGetLineSegIntersectFnPtr(pvVar5);
-        if (((pcVar6 != (code *)0x0) && (iVar7 = (*pcVar6)(pMVar3,inOrig,inDest,&tmp), iVar7 != 0))
+        if (((pcVar6 != (code *)0x0) && (iVar7 = (*(McdLineSegIntersectFnPtr)pcVar6)(pMVar3,inOrig,inDest,&tmp), iVar7 != 0))
            && (tmp.distance < outResult->distance)) {
           outResult->normal[0] = tmp.normal[0];
           outResult->model = pMVar3;
@@ -509,7 +509,7 @@ int kd_McdSpaceGetLineSegFirstEnabledIntersection
         if (iVar5 != 0) {
           pvVar6 = McdModelGetGeometry(pMVar3);
           pcVar7 = McdGeometryGetLineSegIntersectFnPtr(pvVar6);
-          if (((pcVar7 != (code *)0x0) && (iVar5 = (*pcVar7)(pMVar3,inOrig,inDest,&tmp), iVar5 != 0)
+          if (((pcVar7 != (code *)0x0) && (iVar5 = (*(McdLineSegIntersectFnPtr)pcVar7)(pMVar3,inOrig,inDest,&tmp), iVar5 != 0)
               ) && (tmp.distance < outResult->distance)) {
             outResult->normal[0] = tmp.normal[0];
             outResult->model = pMVar3;

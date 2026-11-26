@@ -208,6 +208,33 @@ grep -n 'addedConstraints + iVar16' /tmp/kd_t/out/allobj/MdtPartition.c
 #   -> 264:      ppMVar2 = addedConstraints + iVar16;
 ```
 
+**A structor variant takes `this` alone, and a call through `code` takes its callee's type.** wasm32
+checks the type of every `call_indirect`, result and arity included; i386 cdecl checks neither. Three
+rules, each reading the callee's type instead of inferring it (`../proven.txt` STRUCTOR-THIS-ALONE,
+WASM-CODE-CALLS):
+
+- `this_alone` (in `main()`): gcc 3.2's DWARF gives every destructor the abstract one's `int __in_chrg`,
+  and the dump's prototype is the DWARF's; the clones of a class with no virtual bases do not take it
+  (the shipped `CxSmallSort.o`'s D0/D1/D2 read `8(%ebp)` alone, and `Delete` pushes `this` alone). A
+  structor variant (`gen_vtables.structor_kind`) loses `__in_chrg`/`__vtt_parm` when its body never names
+  it; one whose body does keeps it and is printed (`! …: its body reads … — kept`).
+- `type_vptr_field_calls`: a virtual call through the DWARF's `code **_vptr_<Class>` field,
+  `(**this->_vptr_CxSmallSort)(this)`, is cast to the declared type of the function the unit's own
+  `kd_ZTV<Class>` puts in that slot (`__typeof__(&kd_fn)`); a slot holding another object's function
+  (`kd_ext_`) is left alone and reported.
+- `type_code_local_calls` (after the compile-feedback loop, where `_DAT_` sources get their names): a
+  call through a `code *` local is cast to the one type every assignment to the local states — a
+  function the public headers declare to return a function-pointer typedef, `GLOBAL.member` with the
+  member's typedef, or a `CODE_SLOT_DISPATCH` slot. Arguments past the type's arity are dropped (Ghidra
+  reads a `push %eax` that only aligns the stack as an argument); a local with no stated or two
+  different types, or a call with fewer arguments, is left alone and reported.
+
+```bash
+python3 tools/recover.py --only /McdBatch.o --out-dir /tmp/kd_t/out --build-dir /tmp/kd_t/build
+grep -n 'McdIntersectResult \*))pcVar2' /tmp/kd_t/out/allobj/McdBatch.c
+#   -> 493:      (*(int (*)(McdModelPair *, McdIntersectResult *))pcVar2)(r.pair,&r);
+```
+
 ### `gen_prelude.py` — the per-object prelude, read out of the binary
 
 Imports (with demangled signatures and `KD_MANGLED` asm labels), file-scope statics with values read
@@ -446,6 +473,12 @@ Exit status is the site count, so it composes into a gate run.
 > parentheses. So this **parses**: every parenthesised group in *callee* position (a cast's own
 > parentheses excluded), asked whether it dispatches through `code`. A sixth spelling is caught
 > for free.
+
+A callee group that is a bare NAME or member counts when the name is declared `code *` in the file
+(`(*pcVar2)(s)`) or is a `code *` field of a header struct (`(**this->_vptr_CxSmallSort)(this)`, the
+DWARF's vptr): the two shapes behind wasm32's "function signature mismatch" in `McdSpaceDestroy`,
+`McdBatchIntersectBucket` and `MePoolMallocPutStruct`, which this check read as 0 until it looked
+(`../proven.txt` WASM-CODE-CALLS; at 8690c34's product it reads 7).
 
 A zero means no call goes through `code` and nothing more — a call typed through a
 *wrong-but-concrete* prototype is invisible here. It and `wasm_indirect_check.py` see different

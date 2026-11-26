@@ -111,6 +111,88 @@
 #                                       way); LP64: an eight-byte store. Unreal II at 64-bit: the combat +
 #                                       ragdoll run (10832), S5b's ragdoll (3732), a level change and four
 #                                       save loads end clean, the numbers its patched build gave.
+# STRUCTOR-THIS-ALONE 2026-11-26 ★ THE TABLE'S DESTRUCTOR SLOT TRAPPED ON wasm32: CALLED (i32) -> i32, DEFINED
+#                     (i32, i32) -> nil. Unreal II's web build, leaving its first level: "function signature
+#                     mismatch" in CxSmallSort::Delete <- McdSpaceDestroy <- KTermLevelKarma <- ULevel::Destroy.
+#                     i386 cdecl ignores an extra argument and an unread result; wasm checks both on every
+#                     call_indirect, so no i386 gate and no UT2004 run (it never destroys a space) could see it.
+#                       the object      lab/allobj/CxSmallSort.o: D2 0x320 and D1 0x350 read 8(%ebp) and nothing
+#                                       above it, D0 0x380 the same before its tail call to operator delete;
+#                                       Delete 0x3f4: `mov (%ebx),%edx; mov %ebx,(%esp); call *(%edx)` — slot 0
+#                                       called with `this` alone. Itanium: the clones of a class with no virtual
+#                                       bases take no in-charge or VTT argument. gcc 3.2's DWARF gives every
+#                                       variant the ABSTRACT destructor's `int __in_chrg`, and the dump's
+#                                       prototype is the DWARF's.
+#                       the defect      both halves of one call. The variants were emitted `(CxSmallSort *this,
+#                                       int __in_chrg)`, the parameter never read; Delete read the slot through
+#                                       the DWARF's vptr field `code **_vptr_CxSmallSort` (`typedef int code();`),
+#                                       `(**this->_vptr_CxSmallSort)(this)`. Before STRUCTOR-VARIANTS slot 0 held
+#                                       D0, of the same two-parameter type: the trap was there at main as well.
+#                       the repair      ghidra_clean main()'s this_alone: a structor variant
+#                                       (gen_vtables.structor_kind) loses `__in_chrg`/`__vtt_parm` when its body
+#                                       never names it (one whose body does keeps it, printed); type_vptr_field_
+#                                       calls: a call through a `code **` vptr FIELD is cast to `__typeof__(&kd_fn)`,
+#                                       kd_fn the function this unit's own kd_ZTV<Class> (gen_vtables, from the
+#                                       relocations) puts in that slot, arguments past its parameters dropped, a
+#                                       `kd_ext_` slot left alone and printed. Corpus-wide: three heads and one call,
+#                                       all in CxSmallSort; no `__in_chrg` is left in the recovery.
+#                       measured        wasm32 per object (the product's flags, -O2 -g0): CxSmallSort's D2, D1, D0
+#                                       (i32, i32) -> nil becomes (i32) -> nil; Delete's slot call (i32) -> i32,
+#                                       then `drop`, becomes (i32) -> nil. mcdspace_lp64.sh's wasm32 leg:
+#                                       space-destroy traps in CxSmallSort::Delete at 8690c34 (-O2, and -O3 -pthread
+#                                       where wasm-opt inlines McdSpaceDestroy into its caller), runs after.
+# WASM-CODE-CALLS     2026-11-26 ★ A CALL THROUGH A `code *` LOCAL TAKES THE TYPE OF WHAT THE LOCAL WAS LOADED
+#                     FROM. One more trap Unreal II reaches on wasm32 every step, and one neither game reaches:
+#                       McdBatchIntersectBucket  pcVar2 = interactions->intersectFn — McdIntersectFn, `int
+#                                       (McdModelPair *, McdIntersectResult *)`; called `(*pcVar2)(r.pair,&r,
+#                                       iVar7,iVar7)`, (i32 x4) -> i32. The shipped McdBatch.o a66: `push %eax;
+#                                       push %eax; lea -0x68(%ebp),%ecx; push %ecx; push %edx; call *-0x170(%ebp);
+#                                       add $0x10,%esp` — the two `push %eax` keep the stack 16-aligned and Ghidra
+#                                       read them as arguments. Every function that slot can hold reads two: the
+#                                       shipped objects' 32 *RegisterInteraction functions register 20 intersect
+#                                       functions, 19 read 8(%ebp) and 0xc(%ebp) and no argument above them, and
+#                                       McdGjkCgIntersect tail-jumps to McdGjkCgIntersect2(_McdModelPair *,
+#                                       _McdIntersectResult *); Unreal II registers none of its own. Reached by a
+#                                       game on MathEngine's own bridge every step: MstBridgeUpdateContacts ->
+#                                       MstHandleCollisions -> McdBatchIntersectEach -> here (Unreal II's m01a
+#                                       traps there at the first Skaarj ragdoll collision). UT2004 has its own.
+#                       MePoolMallocPutStruct  pcVar2 = MeMemoryAPI.destroy[Aligned] — MeMemoryFuncPtrDestroy,
+#                                       `void (void *)`; called as (i32) -> i32. Unreal II installs its own pool
+#                                       handlers (KarmaSupport.cpp), so neither game reaches it.
+#                       already right   McdSpace's three line-segment queries and McdLineSegIntersect
+#                                       (McdInteractions.c): pcVar = McdGeometryGetLineSegIntersectFnPtr(g), a
+#                                       McdLineSegIntersectFnPtr — four pointers and an int result, which the
+#                                       unprototyped call reproduces (no float argument to promote, the result
+#                                       read). Typed anyway; their wasm32 objects are identical.
+#                       the repair      ghidra_clean type_code_local_calls, AFTER the compile-feedback loop (where
+#                                       `_DAT_00011010` becomes `MeMemoryAPI.destroyAligned`): every assignment to
+#                                       the local must state ONE type — a function the public headers declare to
+#                                       return a function-pointer typedef, `GLOBAL.member` with the member's
+#                                       typedef, or a CODE_SLOT_DISPATCH slot (the interactions table's, by its
+#                                       producer McdFrameworkGetInteractions); arguments past the type's arity are
+#                                       dropped; a call with fewer, or a local with no stated or two different
+#                                       types, is left alone and printed. Corpus-wide six calls in four files.
+#                       the checker     code_call_check.py read 0 on 8690c34's tree: it parsed casts and slot
+#                                       dispatches, not names, and it refused the product's library folders. It now
+#                                       counts a bare callee declared `code *` in the file or a `code *` field of a
+#                                       header struct, and reads `*/*.c`: 7 at 8690c34's product, 0 after; emcc's
+#                                       -Wdeprecated-non-prototype names the same 7 sites, and none after.
+#                       measured        wasm32 per object, the product's flags: -O2 -g0 143 of 146 identical
+#                                       (CxSmallSort: Delete and D0; McdBatch: McdBatchIntersectBucket 318 -> 315
+#                                       instructions, its call (i32 x4) -> i32 becomes (i32, i32) -> i32; MePool:
+#                                       MePoolMallocPutStruct, (i32) -> i32 becomes (i32) -> nil; the rest of the
+#                                       instruction differences in those objects are renumbered type and local
+#                                       indices); -O3 -g0 -pthread -DNO_SSE_SUPPORT=1 the same three objects and
+#                                       the same four functions. i386 -O2 per object: 145 of 146 identical, McdBatch
+#                                       in McdBatchIntersectBucket alone (`sub $0x8,%esp` where it pushed two
+#                                       words). mcdspace_lp64.sh, 13 cases (universe-life and pool-malloc new): at
+#                                       8690c34 native 13/13 and wasm32 FAIL, 3 differences — space-destroy in
+#                                       CxSmallSort::Delete, universe-life in McdBatchIntersectBucket (under -O3
+#                                       inlined into MstUniverseStep: `call_indirect` (i32 x4) -> i32),
+#                                       pool-malloc in MePoolMallocPutStruct — at -O2 and at -O3 -pthread; after,
+#                                       13 cases, 0 differences at -O2, at -O3 -pthread, and with the NDK clang
+#                                       x86_64 candidate. i386 acceptance 145 / 0 / 0 and the LP64 pipeline's
+#                                       log identical to 8690c34's run.
 # FLOAT-SENTINEL-COMPARISONS 2026-11-17 ★★ A TRACE THAT MISSES A RAGDOLL BONE IS A MISS, AT EVERY WIDTH.
 #                     Ghidra prints a floating constant as the shortest decimal that reproduces it at
 #                     its own size, never with a suffix: MEINFINITY, the float 0x7f7fffff, is printed

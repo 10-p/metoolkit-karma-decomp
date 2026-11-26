@@ -1,12 +1,14 @@
 /* mcdspace_lp64.c — McdSpace and its axis-sort broadphase (CxSmallSort), driven through every entry point
  * a game that keeps its own McdSpace calls, against MathEngine's SHIPPED library.
  *
- * Built three times by mcdspace_lp64.sh and compared there by float_sentinel_compare.py, exactly as
+ * Built four times by mcdspace_lp64.sh and compared there by float_sentinel_compare.py, as
  * float_sentinel.c is:
  *
  *   ref    MathEngine's SHIPPED i386 archives       — the reference
  *   c32    the recovered product at i386, SSE math   — wasm32's arithmetic and pointer width
  *   c64    the recovered product at LP64             — native x86-64, Win64, arm64 (KD_CC64 for another)
+ *   wasm32 the recovered product as emcc builds it   — run under node, where an indirect call to a
+ *                                                      function of another type traps
  *
  * UT2004 never enters McdSpace (it has its own broadphase): the execution census reads 0 of its 34
  * functions, so no other gate here creates, fills, queries or destroys a space. A game that uses it —
@@ -27,13 +29,14 @@
  *
  * Each case runs twice under two stack poison patterns, IN A CHILD PROCESS: a case that faults or aborts
  * (glibc stops a double free) prints `ret = -1000 - signal` with nothing else defined, so the comparator
- * names it and the remaining cases still run.
+ * names it and the remaining cases still run. `argv[1]` names one case to run alone, which is how the
+ * wasm32 leg runs them (node, one process per case: wasm has no fork, and a trap ends the module).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <float.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #include <unistd.h>
 #include <sys/wait.h>
 #endif
@@ -46,6 +49,13 @@
 #include "McdSpace.h"
 #include "McdModelPair.h"
 #include "McdModelPairContainer.h"
+#include "McdPlane.h"
+#include "MdtWorld.h"
+#include "MdtBody.h"
+#include "MstUniverse.h"
+#include "MstUtils.h"
+#include "MePool.h"
+#include "MstBridge.h"
 
 #define NV 8
 #define NM 4
@@ -76,9 +86,13 @@ static void run_here(const char *name, case_fn fn)
     printf("\n");
 }
 
+static const char *only;          /* argv[1]: run that case alone (the wasm32 leg: one per process) */
+
 static void run(const char *name, case_fn fn)
 {
-#ifdef _WIN32
+    if (only && strcmp(only, name) != 0)
+        return;
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
     run_here(name, fn);
 #else
     int st = 0, k;
@@ -312,9 +326,73 @@ static int c_destroy(unsigned char pat, float *v)
     return 1;
 }
 
-int main(void)
+/* The life of a level's Karma, as a game that keeps MathEngine's own broadphase and stepper runs it
+   (MstUniverse: McdSpaceAxisSortCreate, MstBridgeCreate, MstSetWorldHandlers, MdtWorldCreate): two
+   spheres fall onto a plane and onto each other, 60 steps; one leaves the space and the bridge is told
+   (its contact group dies through the handler MstSetWorldHandlers installed), its body and model are
+   destroyed, 10 more steps; then the universe (McdSpaceDestroy).
+   On wasm32 every step makes the calls a cdecl i386 build never type-checks: McdBatchIntersectBucket's
+   intersectFn, the destroy callback, the vtable's destructor slot. */
+static MeMatrix4 plane_tm;          /* MstFixedModelCreate keeps the POINTER: storage that outlives the call */
+
+static int c_universe(unsigned char pat, float *v)
+{
+    MstUniverseSizes sz = MstUniverseDefaultSizes;
+    MstUniverseID u = MstUniverseCreate(&sz);
+    McdFrameworkID f;
+    McdModelID a, b;
+    MeVector3 p;
+    int i;
+    (void)pat;
+    if (!u) return -1;
+    f = MstUniverseGetFramework(u);
+    McdPrimitivesRegisterTypes(f);
+    McdPrimitivesRegisterInteractions(f);
+    MdtWorldSetGravity(MstUniverseGetWorld(u), 0, 0, -9.81f);
+    MeMatrix4TMMakeIdentity(plane_tm);
+    MstFixedModelCreate(u, (McdGeometryID)McdPlaneCreate(f), plane_tm);
+    a = MstModelAndBodyCreate(u, (McdGeometryID)McdSphereCreate(f, 0.5f), 1.0f);
+    MdtBodySetPosition(McdModelGetBody(a), 0, 0, 0.55f);
+    b = MstModelAndBodyCreate(u, (McdGeometryID)McdSphereCreate(f, 0.5f), 1.0f);
+    MdtBodySetPosition(McdModelGetBody(b), 0.1f, 0, 1.7f);
+    for (i = 0; i < 60; i++)
+        MstUniverseStep(u, 1.0f / 60.0f);
+    MdtBodyGetPosition(McdModelGetBody(a), p); v[0] = p[2];
+    MdtBodyGetPosition(McdModelGetBody(b), p); v[1] = p[0]; v[2] = p[2];
+    /* the teardown Unreal II's engine and Golem do: out of the space, the bridge told (the pair says
+       goodbye and its contact group is destroyed), then the body and the model */
+    McdSpaceRemoveModel(b);
+    MstBridgeUpdateTransitions(MstUniverseGetBridge(u), MstUniverseGetSpace(u), MstUniverseGetWorld(u));
+    MdtBodyDestroy(McdModelGetBody(b));
+    McdModelDestroy(b);
+    for (i = 0; i < 10; i++)
+        MstUniverseStep(u, 1.0f / 60.0f);
+    MdtBodyGetPosition(McdModelGetBody(a), p); v[3] = p[2];
+    MstUniverseDestroy(u);
+    v[4] = 1;
+    return 1;
+}
+
+/* MePoolMallocAPI, whose putStruct frees through MeMemoryAPI.destroy[Aligned] */
+static int c_pool_malloc(unsigned char pat, float *v)
+{
+    MePool pool;
+    void *s[3];
+    int i;
+    (void)pat;
+    MePoolMallocAPI.init(&pool, 4, 24, 0);
+    for (i = 0; i < 3; i++) s[i] = MePoolMallocAPI.getStruct(&pool);
+    v[0] = (float)MePoolMallocAPI.getUsed(&pool);
+    for (i = 0; i < 3; i++) MePoolMallocAPI.putStruct(&pool, s[i]);
+    v[1] = (float)MePoolMallocAPI.getUsed(&pool);
+    MePoolMallocAPI.destroy(&pool);
+    return (s[0] != 0) + (s[1] != 0) + (s[2] != 0);
+}
+
+int main(int argc, char **argv)
 {
     int i;
+    only = argc > 1 ? argv[1] : 0;
     fw = McdInit(16, 256, 256, 1);
     McdPrimitivesRegisterTypes(fw);
     McdPrimitivesRegisterInteractions(fw);
@@ -337,5 +415,7 @@ int main(void)
     run("space-iterate", c_iterate);
     run("space-enable-pair", c_enable);
     run("space-destroy", c_destroy);
+    run("universe-life", c_universe);
+    run("pool-malloc", c_pool_malloc);
     return 0;
 }

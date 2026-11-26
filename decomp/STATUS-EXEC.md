@@ -85,6 +85,14 @@ record table at its 32-bit shape, and a destroyed contact group's pointer was cl
 repaired in the generator; `test/standalone/mcdspace_lp64.sh` is the new gate for the space. UT2004's physics is
 unchanged (the trace gate reads the same `c31ed77b7323` before and after). Details: `docs/STATE.md`, 2026-11-26.
 
+**Repaired the same day: three wasm32 traps in the same code.** Unreal II's web build stopped with "function
+signature mismatch" in `McdSpaceDestroy` (the vtable's destructor slot, called with a type the destructor did
+not have) and in the collision step (`McdBatchIntersectBucket` called each pair's intersect function with four
+arguments where it takes two); `MePoolMallocAPI`'s free asked a `void` function for a result. Calls through
+Ghidra's untyped `code` now take their callee's type in the generator, and `mcdspace_lp64.sh` runs its cases
+under node as well, where such a call traps. The web artefact changes in those three objects. Details:
+`docs/STATE.md`, 2026-11-26 (later).
+
 ## What is still open — and all of it is BEYOND UT2004
 
 None of the following affects the game. They are listed so that "complete" is a precise claim and

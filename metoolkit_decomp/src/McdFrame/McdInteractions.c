@@ -266,7 +266,7 @@ uint kd_McdLineSegIntersect(McdModelID cm,MeReal *inOrig,MeReal *inDest,
   pvVar1 = McdModelGetGeometry(cm);
   pcVar2 = McdGeometryGetLineSegIntersectFnPtr(pvVar1);
   if (pcVar2 != (code *)0x0) {
-    iVar3 = (*pcVar2)(cm,inOrig,inDest,outOverlap);
+    iVar3 = (*(McdLineSegIntersectFnPtr)pcVar2)(cm,inOrig,inDest,outOverlap);
     if (iVar3 != 0) {
       uVar4 = 1;
     }

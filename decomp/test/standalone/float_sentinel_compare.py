@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""float_sentinel_compare.py <ref.txt> <c32.txt> <c64.txt> — the verdict for float_sentinel.sh.
+"""float_sentinel_compare.py <ref.txt> <c32.txt> <c64.txt> [<wasm32.txt>] — the verdict for
+float_sentinel.sh and mcdspace_lp64.sh.
 
 Each line is `<case> <ret> <defined mask> <v0> ... <v7>` (floats as bit patterns; mask bit 0 = ret,
 bit 1+k = value k, set when two poisoned runs agreed). Per case and candidate:
@@ -7,7 +8,9 @@ bit 1+k = value k, set when two poisoned runs agreed). Per case and candidate:
   - ret must equal the reference's;
   - every value the reference defines must be defined in the candidate and within 1e-3 of it (x87
     against SSE; the cases are exact on axis-aligned spheres, so this only absorbs rounding);
-  - c64 must equal c32 bit for bit in every value either defines (only the pointer width differs).
+  - c64 must equal c32 bit for bit in every value either defines (only the pointer width differs);
+  - a fourth file, the wasm32 candidate (mcdspace_lp64.sh), is held to the reference by the first two
+    rules only: another compiler and another libm, so bit-identity with c32 is not its question.
 """
 import struct
 import sys
@@ -35,11 +38,14 @@ def close(a, b):
 
 def main():
     ref, c32, c64 = (load(p) for p in sys.argv[1:4])
+    cands = [('c32', c32), ('c64', c64)]
+    if len(sys.argv) > 4:
+        cands.append(('wasm32', load(sys.argv[4])))
     bad = skipped = 0
     for case in ref:
         rret, rmask, rv, _ = ref[case]
         verdicts = []
-        for name, cand in (('c32', c32), ('c64', c64)):
+        for name, cand in cands:
             if case not in cand:
                 verdicts.append(f'{name} MISSING')
                 bad += 1

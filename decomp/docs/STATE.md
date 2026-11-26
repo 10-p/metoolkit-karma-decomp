@@ -3,6 +3,63 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-11-26 (later) — wasm32: a call through `code` takes its callee's type; three traps repaired
+
+**karma this commit; engine-ut2004 unchanged (it fetches decomp `main` unpinned); the web artefact CHANGES in
+three objects (CxSmallSort, McdBatch, MePool), in four functions.** Unreal II's web build trapped leaving its
+first level — "function signature mismatch" in `CxSmallSort::Delete` <- `McdSpaceDestroy` <- `KTermLevelKarma`
+— and its m01a run at the first Skaarj ragdoll collision, in `McdBatchIntersectBucket` <- `McdBatchIntersectEach`
+<- `MstHandleCollisions` <- `MstBridgeUpdateContacts`. wasm checks the type of every `call_indirect`, result and
+arity included; i386 cdecl checks neither, so no i386 gate and no UT2004 run (it enters neither function) could
+see them. Full record: `../proven.txt` STRUCTOR-THIS-ALONE, WASM-CODE-CALLS.
+
+```
+call site at 8690c34                      the callee's type (read, not inferred)       the call            verdict
+CxSmallSort.c:317 Delete, slot 0          D1 `(this)`: the shipped D0/D1/D2 read        (i32)->i32 to a     TRAP, fixed
+  (**this->_vptr_CxSmallSort)(this)        8(%ebp) alone, Delete pushes `this` alone     (i32,i32)->nil D1
+McdBatch.c:493 McdBatchIntersectBucket    McdIntersectFn (pair, result) -> int; all 20  (i32 x4)->i32: two  TRAP, fixed
+  (*pcVar2)(r.pair,&r,iVar7,iVar7)         registered intersect functions read two       alignment pushes
+MePool.c:262 MePoolMallocPutStruct        MeMemoryFuncPtrDestroy (void *) -> void       (i32)->i32          TRAP, fixed
+McdSpace.c:403/454/512, McdInteractions   McdLineSegIntersectFnPtr: 4 pointers -> int   (i32 x4)->i32, no   matches; typed,
+  .c:269 (*pcVar)(cm,orig,dest,&r)                                                       float promoted      objects identical
+already typed: hello/goodbye/intersect/safetime (McdInteractions, the interactions slot table), the triangle-list
+generators (IxBox/IxSphere/IxSphyl/IxConvex: `int (void *,void *,void *,float,int)`, McdTriangleListFnPtr, the
+float unpromoted), MstUtils' per-pair (MstPerPairCBPtr, the `code *` one), per-contact and intersect callbacks,
+the contact-group destroy callback (MdtContactGroupDestroyCallbackCBPtr); McdSpace's three `code **` lines at
+159/302/304 are STORES into CxSmallSort's `McdUpdateAABBFnPtr` field, which matches McdModelUpdatePath[Compatible]
+```
+
+```
+generator       ghidra_clean: this_alone (a structor variant loses the DWARF's unread `__in_chrg`/`__vtt_parm`);
+                type_vptr_field_calls (a vptr-field call is cast to the type of the function the unit's own
+                kd_ZTV puts in the slot); type_code_local_calls, after the repair loop (a `code *` local's call
+                is cast to the one type all its sources state; arguments past the arity dropped). 3 heads + 1
+                call + 6 calls, in 5 files; no `__in_chrg` is left in the recovery
+checker         code_call_check: bare `code *` names and `code *` header fields, `*/*.c` read: 8690c34's product
+                7 (it read 0 there before, and refused the product's folders), after 0; emcc's
+                -Wdeprecated-non-prototype names the same 7 before and 0 after
+i386            acceptance 145 objects, 0 compile failures, 0 unexpected differences (flattened-index 3/2); the
+                whole lp64_pipeline log identical to 8690c34's run (PASS; -ffloat-store BIT-IDENTICAL on all
+                three scenes); split_libraries --check "all match"; product: 5 files, 13 lines in, 13 out. Per
+                object at -m32 -O2: 145 of 146 identical, McdBatch in McdBatchIntersectBucket alone
+wasm32          per object, the product's flags, -O2 -g0 and -O3 -g0 -pthread -DNO_SSE_SUPPORT=1: 143 of 146
+                identical both ways; CxSmallSort (D2/D1/D0 (i32,i32)->nil -> (i32)->nil, Delete's slot call),
+                McdBatch (McdBatchIntersectBucket, 318 -> 315 instructions), MePool (MePoolMallocPutStruct)
+mcdspace_lp64   + a wasm32 leg (node, one process per case, a trap reads ret -2000 and prints its frame) and two
+                cases (universe-life: an MstUniverse's 70 steps and a model's teardown; pool-malloc). 8690c34:
+                native 13/13, wasm32 FAIL 3 (space-destroy, universe-life, pool-malloc) at -O2 and -O3 -pthread;
+                after: PASS, 13 cases, 0 differences, gcc, NDK clang x86_64, wasm32 -O2 and -O3 -pthread
+standalone      run-standalone 15 passed, 0 failed, 0 skipped; every gate's output but mcdspace-lp64's identical
+                to 8690c34's run (code-call-check reads 0 on the raw recovery: 148 files)
+```
+
+⚠ **NOT DONE HERE.** The browser E2E was not run (the brief said not to); UT2004's web build enters neither
+`McdSpaceDestroy` nor `McdBatchIntersectBucket`, and whether it reaches `MePoolMallocPutStruct` is not measured
+here (Unreal II installs its own pool handlers and does not). Only a
+call through `code` is typed here: a call through a concrete but WRONG prototype is invisible to
+`code_call_check` and to this generator rule, and `wasm_indirect_check` sees only types no table function has
+— (i32)->i32 and (i32 x4)->i32 both exist in the table, which is why it never flagged these three.
+
 ## 2026-11-26 — a second game: Unreal II enters McdSpace, MdtWorldStep and Mst's handlers, and five defects fall out
 
 **karma this commit; engine-ut2004 unchanged (it fetches decomp `main` unpinned); its trace is byte-identical

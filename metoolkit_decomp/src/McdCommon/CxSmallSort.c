@@ -31,9 +31,9 @@ extern void operator_delete(void *)
 /* ---- forward declarations ---- */
 static void __thiscall CxSmallSort__lsda_exception_table_00010000(CxSmallSort *this,int inNObjects,int inNPairs);
 void __thiscall kd_CxSmallSort__CxSmallSort(CxSmallSort *this,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSortC1Eii");
-void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD2Ev");
-void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD1Ev");
-void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg) KD_MANGLED("_ZN11CxSmallSortD0Ev");
+void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSortD2Ev");
+void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSortD1Ev");
+void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSortD0Ev");
 void __thiscall kd_CxSmallSort__Delete(CxSmallSort *this) KD_MANGLED("_ZN11CxSmallSort6DeleteEv");
 CxSmallSort * kd_CxSmallSort__New(McdFramework *fwk,MeU8 inAxes,int inNObjects,int inNPairs) KD_MANGLED("_ZN11CxSmallSort3NewEP13_McdFrameworkhii");
 MeI32 __thiscall kd_CxSmallSort__Insert(CxSmallSort *this,McdModelID inData,McdCullingTable *cullingTable, MeU32 cullingIndex,MeU32 cullingID) KD_MANGLED("_ZN11CxSmallSort6InsertEP9_McdModelPK15McdCullingTablejj");
@@ -264,7 +264,7 @@ LAB_00010206:
 }
 
 /* ---- CxSmallSort__dtor_base_CxSmallSort (exported as kd_CxSmallSort__dtor_base_CxSmallSort, asm label "kd_CxSmallSort__dtor_base_CxSmallSort") ---- */
-void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this,int __in_chrg)
+void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this)
 
 {
   MeU8 *pMVar1;
@@ -278,7 +278,7 @@ void __thiscall kd_CxSmallSort__dtor_base_CxSmallSort(CxSmallSort *this,int __in
 }
 
 /* ---- CxSmallSort__dtor_complete_CxSmallSort (exported as kd_CxSmallSort__dtor_complete_CxSmallSort, asm label "kd_CxSmallSort__dtor_complete_CxSmallSort") ---- */
-void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this,int __in_chrg)
+void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this)
 
 {
   MeU8 *pMVar1;
@@ -292,7 +292,7 @@ void __thiscall kd_CxSmallSort__dtor_complete_CxSmallSort(CxSmallSort *this,int 
 }
 
 /* ---- ~CxSmallSort (exported as kd_CxSmallSort__dtor_CxSmallSort, asm label "kd_CxSmallSort__dtor_CxSmallSort") ---- */
-void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this,int __in_chrg)
+void __thiscall kd_CxSmallSort__dtor_CxSmallSort(CxSmallSort *this)
 
 {
   MeU8 *pMVar1;
@@ -314,7 +314,7 @@ void __thiscall kd_CxSmallSort__Delete(CxSmallSort *this)
   (MeMemoryAPI.destroy)(this->mRepList);
   (MeMemoryAPI.destroy)(this->mReleasedIDs);
   McdModelPairManagerDestroy(this->mManager);
-  (**this->_vptr_CxSmallSort)(this);
+  (*(__typeof__(&kd_CxSmallSort__dtor_complete_CxSmallSort))(*this->_vptr_CxSmallSort))(this);
   (MeMemoryAPI.destroy)(this);
   return;
 }

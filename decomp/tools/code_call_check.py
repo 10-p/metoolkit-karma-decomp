@@ -32,11 +32,23 @@ USAGE
 
 Exit status is the number of sites (0 = clean), so it composes into a gate run.
 
+⚠ A CAST IS NOT THE ONLY WAY A CALLEE IS `code`, and until 2026-11-26 this saw only casts.
+A callee can be a NAME declared `code *` — `pcVar2 = MeMemoryAPI.destroy; (*pcVar2)(s);` — or
+a FIELD declared `code **`, which is how gen_typedb declares every vptr:
+
+    (**this->_vptr_CxSmallSort)(this);       CxSmallSort::Delete: (i32)->i32 to a `void` slot
+
+Seven such calls were in the product, this read zero, and Unreal II's web build trapped on the
+first ("function signature mismatch" in McdSpaceDestroy). So a callee group also counts when,
+stars and parentheses stripped, it IS a name the file declares `code *`/`code **`, or ends in
+a member the product headers (include/*.h) declare that way, subscripted or not.
+
 WHAT A ZERO MEANS. That no call is made through `code` — nothing more. A call typed through
 a WRONG-but-concrete prototype is invisible here, and so is a call through an
 `undefined4`-typed slot. It is a floor, like tools/wasm_indirect_check.py, and the two see
 different halves: this one reads the source and catches sites nothing has executed;
 that one reads the linked .wasm and catches types no table function has.
+test/standalone/mcdspace_lp64.sh EXECUTES the McdSpace/Mst ones on wasm32.
 """
 import glob
 import os
@@ -49,8 +61,40 @@ CODE_CAST = re.compile(r'\(\s*code\s*\*+\s*\)')
 TYPE_ONLY = re.compile(r'^\(\s*[A-Za-z_][\w\s]*\*+\s*\)$')
 
 
-def call_sites(text):
+CODE_NAME_DECL = re.compile(r'(?m)^\s*code\s*\*+\s*(\w+)\s*[;,\[)]')
+
+
+def code_fields(include_dir):
+    """Member names the product's headers declare `code *` / `code **` (gen_typedb's vptrs)."""
+    names = set()
+    for h in sorted(glob.glob(os.path.join(include_dir, '*.h'))):
+        try:
+            names |= set(CODE_NAME_DECL.findall(open(h, errors='ignore').read()))
+        except OSError:
+            pass
+    return names
+
+
+_BARE_CALLEE = re.compile(r'^\(\s*\**\s*\(?\s*\**\s*'
+                          r'(\w+(?:\s*(?:->|\.)\s*\w+)*)\s*(?:\[[^\]]*\])?\s*\)?\s*\)$')
+
+
+def _names_code(group, names, fields):
+    """Is this callee group a BARE `code`-typed name or member — `(*pcVar2)`,
+    `(**this->_vptr_X)`, `(*p->_vptr_X[2])` — with no cast of its own in front of it?"""
+    m = _BARE_CALLEE.match(' '.join(group.split()))
+    if not m:
+        return False
+    expr = re.sub(r'\s+', '', m.group(1))
+    if expr in names:
+        return True
+    f = re.search(r'(?:->|\.)(\w+)$', expr)
+    return bool(f and f.group(1) in fields)
+
+
+def call_sites(text, fields=frozenset()):
     """[(line, source of the callee expression)] for calls through `code`."""
+    names = set(CODE_NAME_DECL.findall(text))
     stack, hits, seen = [], [], set()
     for i, ch in enumerate(text):
         if ch == '(':
@@ -63,7 +107,8 @@ def call_sites(text):
             j = i + 1
             while j < len(text) and text[j] in ' \t\n':
                 j += 1
-            if j < len(text) and text[j] == '(' and CODE_CAST.search(group):
+            if j < len(text) and text[j] == '(' and (CODE_CAST.search(group)
+                                                     or _names_code(group, names, fields)):
                 line = text.count('\n', 0, open_at) + 1
                 if line not in seen:        # nested groups, same defect
                     seen.add(line)
@@ -76,14 +121,19 @@ def main(argv):
         sys.exit('usage: code_call_check.py <dir-of-.c-or-a-single-.c>')
     target = argv[1]
     files = ([target] if target.endswith('.c')
-             else sorted(glob.glob(os.path.join(target, '*.c'))))
+             else sorted(glob.glob(os.path.join(target, '*.c'))
+                         + glob.glob(os.path.join(target, '*', '*.c'))))
     if not files:
         sys.exit(f'{target}: no .c files — REFUSING rather than reporting a clean zero.')
 
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    import kd_paths                                     # noqa: E402
+    fields = code_fields(kd_paths.MD_INC)
     total = 0
     for f in files:
         try:
-            hits = call_sites(open(f, errors='ignore').read())
+            hits = call_sites(open(f, errors='ignore').read(), fields)
         except OSError as e:
             sys.exit(f'{f}: {e}')
         if hits:

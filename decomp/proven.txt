@@ -6504,6 +6504,51 @@ IxConvexTriList       RELEASED 2026-08-23, and the tenth and last pair the censu
 # The qhull half of item 4 is therefore DONE at all four tiers. What remains of
 # item 4 is the asset loader, which is a different and larger thing than 11 item
 # 8 implies -- see HANDOVER.md 3b.
+#
+# 2026-12-06 -- REWRITTEN FOR GAME MESHES (Unreal II XMP). The four tiers above
+# measured shapes whose coordinates are exact; a game mesh rotated into place is
+# flat only to float rounding, and this file returned 0 for all 133 hulls
+# Unreal II XMP builds at load (captured with gdb at McdConvexMeshCreateHull's
+# NULL returns) where the shipped qhull built all 133. Two defects: visibility
+# was a per-triangle tolerance test, so a point level with a triangle between
+# two it saw left two holes (hull-130: 2 triangles seen, a 6-edge horizon where
+# a quad has 4) and a cone overlapping the hull; and the merge compared plane
+# offsets, which depend on the origin, against an extent-relative eps.
+#
+# Now visibility is EXACT, on the points snapped to a grid 2^-26 of the largest
+# coordinate's power of two (orient_sign, the determinant in two 64-bit
+# halves), so the shell is exactly convex at every step; the tolerances are
+# qhull's own. The shipped qhull is the float build (geom.o/geom2.o: 719 flds,
+# 6 fldl; qh_distround's constants 1.01 and 2^-23), so DISTround =
+# FLT_EPSILON * (3 * 1.01 * min(sqrt(3) * maxabs, maxsum) + maxabs); a point
+# joins beyond 4 DISTround ('C-0' Width-outside, also the flat simplex's
+# height), furthest first; triangles merge within 2 DISTround of the largest
+# one's plane; a vertex on only two faces is dropped.
+#
+#   XMP's 133     old 0 built, shipped 133, new 133. V and F equal to the
+#                 shipped on 125; volume within 3.5e-5 relative on 129.
+#   the other 4   one mesh: the SHIPPED hull leaves out 4 of the 28 input
+#                 points, by up to 0.79 units, while its own vertices lie
+#                 within 1.2e-5 of its planes. qhull 2.6's float build loses
+#                 them; the new hull holds them (2.9% more volume).
+#   synthetic     60 boxes in thirds, prisms and slabs, rotated, 0/3/120 units
+#                 off the origin: old 49, shipped 60, new 60; V and F equal on
+#                 all 60, volumes within 3.4e-6.
+#   tier 1        plus four game meshes (make_mesh; the old file fails all
+#                 four): 101,983 checks, 0 failures. Degenerate cases and the
+#                 1e-6/1e-5 cutoff unchanged.
+#   tier 2        974 lines, 22 differing in a normal's or an offset's last
+#                 digit (120 units out, a 3e-6 normal moves the offset 4e-4);
+#                 every volume identical.
+#   symbols       the shipped archive's 15 functions (make_hull_lib.sh), and
+#                 the same 15 at wasm32.
+#   lineseg       the line-segment gate's convex random cases #1164 and #2027
+#                 were HITS where the shipped qhull and the true shape miss by
+#                 0.004 (baselines.sh carried them as 2 shared differences);
+#                 with the rewrite all 17,500 convex cases agree. The old
+#                 hull stood out of the true one there.
+#   NOT RE-RUN    tiers 3 and 4 (difftest_pair, a UT2004 match): no UT2004 on
+#                 the machine this was measured on.
 
 # --- libMdtKea, the solver ---------------------------------------------------
 #

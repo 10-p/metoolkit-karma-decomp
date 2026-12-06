@@ -115,6 +115,46 @@ static Shape make_cloud(const char *name, int n)
     return s;
 }
 
+/* Game meshes. Rotated into place and moved off the origin, a mesh's flat
+ * faces are flat only to float rounding, and a box carries vertices along its
+ * edges and across its faces. Unreal II XMP's static meshes and vehicles are
+ * this, and a hull that decided visibility with tolerances alone failed every
+ * one of them (HANDOVER.md §8b). kind 0: a 0.5 x 0.3 x 0.2 box with its edges
+ * in thirds (56 points); 1: an octagonal prism, radius 2, height 0.5; 2: a
+ * 4 x 4 x 0.25 slab with its edges halved (26 points). Rotated by ax, ay, az
+ * about x, y, z in turn, then moved by (ox, oy, oz). */
+static Shape make_mesh(const char *name, int kind, double ax, double ay, double az,
+                       double ox, double oy, double oz)
+{
+    double raw[64][3];
+    int n = 0, i, j, k, m = kind == 0 ? 3 : 2;
+    Shape s;
+    if (kind == 1) {
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < 8; i++) {
+                double t = 6.283185307179586 * i / 8;
+                raw[n][0] = 2.0 * cos(t); raw[n][1] = 2.0 * sin(t); raw[n][2] = 0.5 * k; n++;
+            }
+    } else {
+        double a = kind == 0 ? 0.5 : 4.0, b = kind == 0 ? 0.3 : 4.0, c = kind == 0 ? 0.2 : 0.25;
+        for (i = 0; i <= m; i++)
+            for (j = 0; j <= m; j++)
+                for (k = 0; k <= m; k++)
+                    if (i == 0 || i == m || j == 0 || j == m || k == 0 || k == m) {
+                        raw[n][0] = a * i / m; raw[n][1] = b * j / m; raw[n][2] = c * k / m; n++;
+                    }
+    }
+    s.name = name; s.n = n; s.p = alloc_pts(n);
+    for (i = 0; i < n; i++) {
+        double x = raw[i][0], y = raw[i][1], z = raw[i][2], t;
+        t = y * cos(ax) - z * sin(ax); z = y * sin(ax) + z * cos(ax); y = t;
+        t = x * cos(ay) + z * sin(ay); z = -x * sin(ay) + z * cos(ay); x = t;
+        t = x * cos(az) - y * sin(az); y = x * sin(az) + y * cos(az); x = t;
+        s.p[i][0] = (MeReal)(x + ox); s.p[i][1] = (MeReal)(y + oy); s.p[i][2] = (MeReal)(z + oz);
+    }
+    return s;
+}
+
 /* Degenerate inputs. These are NOT exotic for UT2004 — its collision volumes are
  * boxes and low-poly prisms, so duplicate and coplanar vertices are the normal
  * case. What McdComputeHull DOES here is a contract detail a replacement has to
@@ -470,6 +510,15 @@ static void run_threshold_sweep(void)
     }
 }
 
+/* The game-mesh shapes (make_mesh), in both tiers. */
+static void run_meshes(void)
+{
+    run(make_mesh("mesh box in thirds, off the origin", 0, 0.3, 0.2, 0.1, -1.3, 0.3, 2.9), 0);
+    run(make_mesh("mesh box in thirds, far from the origin", 0, 1.1, -0.7, 2.3, 120.0, -40.0, 15.0), 0);
+    run(make_mesh("mesh prism, far from the origin", 1, 0.3, 0.2, 0.1, 120.0, -40.0, 15.0), 0);
+    run(make_mesh("mesh slab, far from the origin", 2, 1.1, -0.7, 2.3, 120.0, -40.0, 15.0), 0);
+}
+
 int main(void)
 {
     if (getenv("KD_HULL_DUMP")) {
@@ -481,6 +530,7 @@ int main(void)
         run(make_cloud("sphere cloud, 24 pts", 24), 0);
         run(make_cloud("sphere cloud, 60 pts", 60), 0);
         run(make_cloud("sphere cloud, 200 pts", 200), 0);
+        run_meshes();
         return 0;
     }
     printf("Ground truth from the SHIPPED McdComputeHull (libMcdConvexCreateHull.a)\n\n");
@@ -490,6 +540,7 @@ int main(void)
     run(make_cloud("sphere cloud, 24 pts", 24), 0);
     run(make_cloud("sphere cloud, 60 pts", 60), 0);
     run(make_cloud("sphere cloud, 200 pts", 200), 0);
+    run_meshes();
 
     printf("\n%d checks, %d failures\n", g_checks, g_fail);
     if (g_fail)

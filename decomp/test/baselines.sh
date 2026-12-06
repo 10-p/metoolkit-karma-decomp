@@ -77,8 +77,10 @@ scene_ragdoll           145  0  141  4  -
 #     arrays, hits at 33.971. The candidate's answer is the same before and after
 #     the float-sentinel repair; it was counted with the return-value cases below
 #     until those were repaired.
-#   convex random 2: the hull is kd_convexhull.c, not qhull; with MathEngine's
-#     qhull archive linked into the same recovered build both cases agree.
+#   convex: 0. Until 2026-12-06 random #1164 and #2027 were hits where MathEngine's
+#     qhull and the true shape miss by 0.004: the earlier kd_convexhull.c stood
+#     out of the true hull there. Its rewrite (exact visibility, qhull's float
+#     tolerances; proven.txt, libMcdConvexCreateHull) agrees with both.
 #
 # ★ ZERO aggregate hit/miss cases otherwise. IxAggregateLineSegment ended
 #   `return distance != 3.4028235e+38;` — a DOUBLE literal, which promoted FLT_MAX
@@ -91,5 +93,4 @@ KD_BASE_LINESEG="
 cases-per-category 2500
 aggregate end-inside        1
 aggregate degenerate       74
-convex    random            2
 "

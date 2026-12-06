@@ -31,6 +31,9 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
 2026-11-26: a Karma revision no archive carries: Unreal II's GlmLib.dll skeletal joint (sin and cos of the half
             limit angles), lifted from the DLL (lab/glmlib) and recovered BESIDE the SDK's as MdtSkeletalGlm;
             UT2004's objects untouched (SKELETAL-GLM-REVISION) · run-standalone 16 gates with glm-skeletal
+2026-12-06: the convex hull replacement on game meshes: it failed all 133 of Unreal II XMP's hulls (flat faces flat
+            only to float rounding). Visibility exact on a grid, qhull's own float tolerances; the probe's tiers gain
+            four game meshes (proven.txt, libMcdConvexCreateHull, 2026-12-06)
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This

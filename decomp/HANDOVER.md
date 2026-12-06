@@ -4335,6 +4335,18 @@ iterative algorithm, the regime `proven.txt` already documents for GJK.
 asset loader, which §3b shows is a larger and more load-bearing thing than §11 item 8
 implies.
 
+**2026-12-06: rewritten for game meshes.** Those tiers measured shapes whose coordinates are
+exact. A game mesh rotated into place is flat only to float rounding, and the file returned 0 for
+all 133 hulls Unreal II XMP builds at load, where the shipped qhull built every one: a per-triangle
+tolerance test let one point see two separate patches, and the merge compared origin-dependent
+plane offsets. Visibility is now decided **exactly** (the points snapped to a grid finer than float
+precision, the orientation determinant in two 64-bit halves), so the shell is exactly convex at
+every step, and the tolerances are **qhull's own roundoff model** (the shipped qhull is the float
+build). The 133 build; V and F equal the shipped hull's on 125, and the other four are one mesh
+where **the shipped hull leaves out 4 of its 28 input points** by up to 0.79 units, which the new
+hull holds. The probe gained four game meshes the old file fails. The numbers: `docs/STATE.md`
+2026-12-06 and `proven.txt`.
+
 **Tier 1 exists: `test/standalone/hull_probe.sh`.** It runs the SHIPPED `McdComputeHull` and checks
 every claim the header makes in prose. **98,899 checks, 0 failures**, so the contract above
 is verified rather than assumed, and the same checker is the acceptance test for a

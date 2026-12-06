@@ -673,11 +673,12 @@ then the float-sentinel repair (the aggregate's return value):
          1,026 -> 74); everything else unchanged, c64 still bit-identical to c32
 ```
 
-⚠⚠ **THE SHARED DIFFERENCES ARE 77, AND `baselines.sh` SAYS WHICH CASE IS WHICH.** 74 aggregate cases
+⚠⚠ **THE SHARED DIFFERENCES ARE 75, AND `baselines.sh` SAYS WHICH CASE IS WHICH.** 74 aggregate cases
 are x87 against SSE on the 100-unit shots plus one (`degenerate #2291`) where MathEngine's aggregate
-drops a hit its own sphyl child reports; two convex cases are the hull replacement (`kd_convexhull.c`
-is not qhull; with MathEngine's qhull archive linked into the same recovered build all 17,500 convex
-cases agree). Until the float-sentinel repair there were 4,665: `IxAggregateLineSegment` ended
+drops a hit its own sphyl child reports. There were two convex cases more until the hull replacement
+(`kd_convexhull.c`) was rewritten on 2026-12-06: random #1164 and #2027 hit where the shipped qhull
+and the true shape miss by 0.004; all 17,500 convex cases now agree. Until the float-sentinel repair
+there were 4,665: `IxAggregateLineSegment` ended
 `distance != 3.4028235e+38`, a DOUBLE literal where MathEngine compares the float against the FLOAT
 constant `0x7f7fffff`, and reported a hit at distance FLT_MAX for every aggregate that hits nothing —
 at every width, the web included. The baseline now holds zero aggregate hit/miss cases outside those,
@@ -970,7 +971,7 @@ The harder question. Recovered objects replace the shipped ones outright.
 ### `make_hull_lib.sh` — swap qhull for the replacement
 
 `libMcdConvexCreateHull.a` is qhull 2.6, 1.4 MB. This builds an archive from
-`src/McdConvexCreateHull/kd_convexhull.c` instead, about 10 KB, with an identical exported symbol
+`src/McdConvexCreateHull/kd_convexhull.c` instead, about 15 KB, with an identical exported symbol
 set. A whole-archive swap, because this one is a REPLACEMENT rather than a recovery.
 
 ```bash
@@ -982,6 +983,11 @@ set. A whole-archive swap, because this one is a REPLACEMENT rather than a recov
 Tier 1 proves a hull is **valid** — sentinels, Euler characteristic, closed anticlockwise rings,
 paired edges, outward normals. Tier 2 proves it is the **same solid**. Equality is not available as
 a test: the hull reindexes, so two correct implementations can disagree about every index.
+
+Besides the primitives and the sphere clouds, both tiers run four game meshes (`make_mesh`): a box
+with vertices along its edges and across its faces, a prism and a slab, rotated and moved off the
+origin, so that their flat faces are flat only to float rounding. A hull that decides which faces a
+point sees with tolerances alone fails all four.
 
 ```bash
 ./test/standalone/hull_probe.sh $LIB                                   # the SHIPPED library: ground truth

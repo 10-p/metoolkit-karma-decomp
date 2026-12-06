@@ -3,6 +3,56 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-12-06 — the convex hull on game meshes: exact visibility, qhull's own tolerances
+
+**karma this branch (xmp-hull-coplanar); engine-ut2004 unchanged until it is merged, and then its web artefact
+changes: this file is in it.** Unreal II XMP builds 133 convex hulls at load (static meshes, the Raptor, turrets),
+and `kd_convexhull.c` returned 0 for all 133 where the shipped qhull built every one: `McdConvexMeshCreateHull`
+yields NULL and KUtils.cpp logs "Could not create Convex geometry", so those objects had no collision. The probe's
+shapes are exact (a cube's corners are small integers); a game mesh, rotated into place, is flat only to float
+rounding. Full record: `../proven.txt`, the libMcdConvexCreateHull entry, 2026-12-06.
+
+```
+defect 1    add_points took a triangle as seen when the point lay more than eps above its plane, each triangle
+            alone. A triangle whose plane passes through the point can lie between two it sees: two holes, each
+            adding its whole boundary to the horizon (hull-130: 2 seen, a 6-edge horizon where a quad has 4), a
+            cone overlapping the hull, and build_hull rejecting the result
+defect 2    merge_faces compared plane offsets d, which depends on the origin (3 units out, normals 4e-5 apart have
+            offsets 1e-4 apart), against eps = 2e-6 x extent, where qhull's tolerance grows with the coordinates
+the hull    visibility EXACT: the points snapped to a grid 2^-26 of the largest coordinate's power of two (finer than
+            float precision there; points that snap together are one), orient_sign the 3x3 determinant in two
+            64-bit halves, normals from the exact cross product: the shell is exactly convex at every step, the seen
+            triangles one patch, the horizon one loop (horizon_is_loop checks it)
+tolerances  qhull's own. The shipped qhull is the float build (geom.o/geom2.o: 719 flds, 6 fldl; qh_distround's
+            constants 1.01 and 2^-23): DISTround = FLT_EPSILON (3 x 1.01 x min(sqrt3 maxabs, maxsum) + maxabs); 'C-0':
+            a point joins beyond 4 DISTround (Width-outside, also the flat simplex's height: the 1e-6/1e-5 cutoff
+            still falls between), the furthest point first; triangles merge within 2 DISTround of the largest one's
+            plane (centrum premerge), which the face keeps; a vertex on only two faces is dropped (redundant)
+XMP's 133   captured in the game (gdb at McdConvexMeshCreateHull's NULL returns, one file of points each): old 0
+            built, shipped 133, new 133. V and F equal to the shipped on 125; volumes within 3.5e-5 relative on 129
+            (fanning a merged face that is flat only to rounding). The other 4 are one mesh where the SHIPPED hull
+            leaves out 4 of its 28 input points, by up to 0.79 units, while its own vertices lie within 1.2e-5 of its
+            planes: qhull 2.6's float build loses them. The new hull holds them (2.9% more volume), so that mesh
+            collides as its shape, not as the stock game's smaller hull
+synthetic   60 boxes in thirds, prisms and slabs, rotated, 0, 3 and 120 units off the origin: old 49, shipped 60,
+            new 60, V and F equal to the shipped on all 60, volumes within 3.4e-6
+probe       four game meshes in both tiers (make_mesh; the old file fails all four). Tier 1 101,983 checks, 0
+            failures; the degenerate cases and the thin-box cutoff as before. Tier 2 974 lines, 22 differing in a
+            normal's or an offset's last digit (120 units out a 3e-6 normal moves the offset 4e-4), every volume
+            identical
+symbols     make_hull_lib.sh: the shipped archive's 15 functions, 15,150 bytes; wasm32 (emcc -O2, the product's
+            flags, -Wall -Wextra clean) the same 15
+product     metoolkit_decomp/src/McdConvexCreateHull/kd_convexhull.c is split_libraries' verbatim copy of this file
+            (HANDWRITTEN), placed by copying it rather than by regenerating every object
+standalone  run-standalone (recovery regenerated into a scratch folder): 14 passed, lineseg-lp64 failed, split-libraries
+            skipped (no LP64 tree there). lineseg-lp64's shared "convex random" moved 2 -> 0: random #1164 and #2027
+            were hits where the shipped qhull and the true shape miss by 0.004 (true depth -0.0043, -0.0041; the
+            same gate with the old file in a copy of the product gives the 2 again), so the old hull stood out of the
+            true one there and the new one does not. Baseline updated (baselines.sh, test/README.md); re-run PASS, 75
+            shared, c64 bit-identical to the i386 control in all 122,500 cases
+not run     the UT2004 tier, tier 3 (difftest_pair) and tier 4 (a match): no UT2004 on this machine; the browser E2E
+```
+
 ## 2026-11-26 (GlmLib) — a second revision of the skeletal joint: GlmLib.dll's MdtSkeletal, beside the SDK's
 
 **karma this branch (feat/glmlib-skeletal); engine-ut2004 unchanged and unaffected (measured below); the web

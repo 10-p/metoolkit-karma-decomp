@@ -35,13 +35,17 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
             only to float rounding). Visibility exact on a grid, qhull's own float tolerances; the probe's tiers gain
             four game meshes (proven.txt, libMcdConvexCreateHull, 2026-12-06) · UT2004 tier PASS; over 50 ONS maps it
             builds every hull the stock game builds, 150 of which on stock maps the old file had silently dropped
+2026-12-06: Unreal II XMP's car wheels, hinges and cone limits, code UT2004 never enters: two scenes made as XMP
+            makes them, against the shipped library at i386 and call by call, and at LP64 and wasm32 against the
+            32-bit control; no defect (XMP-VEHICLE-GATES) · run-standalone 20 gates with vehicle-lp64 and ab-joint
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This
 is a **UT2004 physics backend**, not a validated general-purpose Karma. What is still open is
 listed in `decomp/STATUS-EXEC.md` and every item is beyond this game: **36 recovered objects the
 game never enters** (five constraint types it never instantiates, the XML writer, the profiler,
-debug draw, `MdtLOD`) which compile and have never executed; **`MdtLOD`'s two known 64-bit
+debug draw, `MdtLOD`) which compile and have never executed (but for the car wheel, hinge and cone
+limit XMP runs, gated since 2026-12-06); **`MdtLOD`'s two known 64-bit
 defects**, unreachable only because `maxMatrixSize` is `0x7ffffffc` and a breakpoint fires zero
 times in a 235 s match; **three objects that do not compile** whose symbols the engine dead-strips;
 and **a convex hull that is a replacement rather than a recovery**. ★ Do not let any of those be

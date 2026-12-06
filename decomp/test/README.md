@@ -273,6 +273,8 @@ Cheap and broad: catches crashes, hangs, NaNs and wild divergence across many ob
 ./test/standalone/substitute_test.sh /tmp/kd_build $LIB test/standalone/scene_chain.c
 ./test/standalone/substitute_test.sh /tmp/kd_build $LIB test/standalone/scene_boxes_on_plane.c
 ./test/standalone/substitute_test.sh /tmp/kd_build $LIB test/standalone/scene_ragdoll.c
+./test/standalone/substitute_test.sh /tmp/kd_build $LIB test/standalone/scene_car.c     # XMP's car wheels
+./test/standalone/substitute_test.sh /tmp/kd_build $LIB test/standalone/scene_hinge.c   # XMP's hinges, cones
 
 grep -c 'trajectory bit-identical' <output>     # the number that means something
 grep '^  \[ diverg\]'              <output>     # and the ones that do not
@@ -870,6 +872,119 @@ were typed (STRUCTOR-THIS-ALONE, WASM-CODE-CALLS)
 branch of the marker moves is still read through `Link`-typed indices (`../STATUS-EXEC.md` item 7), and
 McdSpace's path updates (`McdSpacePathUpdateAll`). Neither game uses them.
 
+### `vehicle_lp64.sh` — Unreal II XMP's car, hinges and cone limits, at i386, LP64 and wasm32, against the SHIPPED library
+
+```bash
+./test/standalone/vehicle_lp64.sh                                       # the product tree, both scenes, ~2 min
+./test/standalone/vehicle_lp64.sh scene_car                             # one scene
+KD_VEHICLE_SRC=/tmp/kd_lp64/allobj ./test/standalone/vehicle_lp64.sh    # a post-passed generator tree
+KD_KEEP=1 ./test/standalone/vehicle_lp64.sh                             # keep the binaries and trajectories
+KD_WASMFLAGS="-O3 -pthread -DNO_SSE_SUPPORT=1" ./test/standalone/vehicle_lp64.sh   # the shipping web build
+KD_CC64=$KD_NDK/x86_64-linux-android24-clang KD_LIBS64="-lc++abi -lm" KD_LDFLAGS64=-static \
+  ./test/standalone/vehicle_lp64.sh                                     # Android's x86_64 ABI as the candidate
+```
+
+UT2004 instantiates no car-wheel joint (its vehicles are SVehicles) and its census never enters `MdtHinge`, so
+until this gate nothing here executed `MdtCarWheel`, `MdtBclAddCarWheel`, `MdtConeLimit` or a hinge's limit.
+Unreal II XMP runs all of it: every KCar wheel is an `MdtCarWheel` whose suspension, steering, drive and brake the
+engine sets every step, and its maps' KHinges and KConeLimits and its Golem ragdolls use the hinge and the cone
+limit. Two scenes make the calls the engine makes, with the 3239 drop's parameters:
+
+```
+scene_car.c    the Raptor (Raptor.uc / KCar.uc / KCarWheelJoint.uc): a chassis (mass 8, inertia (20,30,48) x
+               mass, COM offset (0.05,0,-2.7), spherical inertia off) and four sphere tyres (1.5) on
+               MdtCarWheel joints made as KInitConstraintKarma makes them; KUpdateConstraintParams (steering lock,
+               MdtCarWheelSetSuspension 150/24.5/0/-0.5/0.5/0); AKCarWheelJoint::preKarmaStep every step (brake or
+               drive motor, the proportional steering controller on MdtCarWheelGetSteeringAngle, the fast-spin
+               axis); KPerContactCB's tyre model (direction = hinge axis x normal, Friction2D, roll/lateral
+               friction and slip from the spin); KCar's Tick (torque curve, front/rear split, engine braking,
+               Ackermann angles, the handbrake). 600 steps: a 3 m drop onto the suspension's limit (the wheels stop
+               at 0.493 of 0.5; at 0.520 with the limit raised), full throttle to 1025 Unreal units/s, braking and
+               steering above HandbrakeThresh (60 handbrake steps), a turn each way, braking into reverse, coasting
+scene_hinge.c  KHinge HT_Springy (a door), HT_Motor (a fan), HT_Controlled with MdtLimitController and the
+               ToggleDesired trigger and its KWake (a drawbridge), HT_Normal (a flap); a KBSJoint and a KConeLimit
+               (45 deg, stiffness 50) holding a lamp swung past its cone; Golem's arm (GlmRagdoll.cpp): a ball
+               joint and a cone limit made with SetPosition/SetAxis (25 deg, 500, 20) at the shoulder, a limited
+               hinge (-5..60 deg, stiffness 1e4, restitution 0.3, ActivateLimits(!IsActive)) at the elbow. 600
+               steps, collision-free (MdtWorldStep), every limit reached
+both           XMP's world settings (scales 0.95, epsilon 0.001, gamma 6 dt, its auto-disable thresholds), gravity
+               a force per body, and the pre-step only for what is about to be evolved (KWorldStepSafeTime's
+               CallPreBodyStep: a sleeping body's forces otherwise pile up and the drawbridge leaves at 44 rad/s)
+```
+
+Five builds of each: `ref` (the SHIPPED i386 archives, x87, as `substitute_test.sh`'s baseline), `x87` (the product
+at i386, every object at once), `c32` (the product at i386 with SSE math, the 32-bit control), `c64` (LP64) and
+`wasm32` (emcc, the product's flags, under node), plus `jit`: the reference again with one initial value of each
+independent island one unit in the last place away (the scenes' `jitter` mode). `scene_compare.py` reads them:
+
+```
+x87, c32 against ref    the largest difference on the first differing step within 1e-5 (lp64_pipeline.sh's floor),
+                        and every column within 10x MathEngine's OWN departure from itself (ref against jit)
+c64, wasm32 against c32 BIT-IDENTICAL
+```
+
+★ **THE FIRST DIFFERENCE ALONE IS BLIND TO A WRONG COEFFICIENT.** With Kp and Kd swapped in
+`MdtCarWheelSetSuspension` the car first differs by 4.8e-7, at the landing, and ends 23.7 apart: the floor read
+PASS. A bound on the worst difference over the run cannot tell a defect from Golem's elbow either, whose stiff
+stops leave MathEngine's own library 0.39 apart from itself one ulp away. The original's own sensitivity, per
+column, can: measured, the product departs at most 2.6x as far as MathEngine does from itself.
+
+```
+the product, 2026-12-06 (e5d7055's tree)
+  scene_car    x87  first step 24 (the landing) 3.5e-17, worst 9.0e-05, 2.6x the envelope
+               c32  first step 24 3.9e-10, worst 9.6e-05, 1.8x
+  scene_hinge  x87  first step 1 7.0e-10, worst 0.23 (Golem's elbow velocity), 1.4x
+               c32  first step 0 4.6e-10, worst 0.32, 1.6x
+  c64 and wasm32 BIT-IDENTICAL to c32 on both scenes; so with KD_WASMFLAGS="-O3 -pthread -DNO_SSE_SUPPORT=1"
+  and with the NDK r28c x86_64 clang as KD_CC64
+the mutation controls, one line of a flattened copy of the product each (KD_VEHICLE_SRC)
+  MdtCarWheelGetHingeAxis reads mdtbody[1] at its i386 offset    c64 SIGSEGV                        FAIL
+  MdtCarWheelCreate's setBodyFunc a 4-argument int function       wasm32 "null function or function
+                                                                  signature mismatch" in
+                                                                  MdtConstraintSetBodies             FAIL
+  MdtCarWheelSetSuspension Kp and Kd swapped                      380,000x the envelope              FAIL
+  MdtCarWheelSetSuspension Kd x1.01                               17,000x                            FAIL
+  MdtConeLimitSetStiffness x1.01                                  280x, the lamp's columns           FAIL
+```
+
+The existing LP64 harness reads the same scenes too: `KD_OUT=/tmp/kd_lp64 ./test/standalone/lp64_run.sh
+test/standalone/scene_car.c test/standalone/scene_hinge.c` — AddressSanitizer at LP64 finds nothing (its i386
+control clean), and without it both scenes are BIT-IDENTICAL to i386 with `-ffloat-store` (2026-12-06).
+
+⚠ **NOT COVERED.** The suspension's LOW limit (a hanging wheel rests at its reference, 0, not at -0.5),
+`MdtCarWheelReset`, `MdtConeLimitReset`, `MdtHingeReset`, `MdtHingeSetLimit` and the lock and motor-activation
+half of `MdtLimit` (19 of 33 functions): XMP's engine and Golem call none of them. And the engine's own stepper
+(KWorldStepSafeTime) and farfield are not this repository's; the scenes step with MstUniverseStep / MdtWorldStep.
+
+### `ab_joint.sh` — the joint solvers those scenes reach, call by call, against the SHIPPED ones
+
+```bash
+./test/standalone/ab_joint.sh                   # the product's MdtBcl.c and MeMath.c, both scenes, ~30 s
+KD_AB_SRC=/tmp/kd_out/allobj ./test/standalone/ab_joint.sh   # a recover.py tree's instead
+```
+
+`substitute_test.sh` reads `MdtBcl` and `MeMath` as first differing at the float floor on the two vehicle scenes,
+and `bisect_object.sh` narrows each to one function: `MdtBclAddCarWheel` (the car, step 39, 6.5e-7: the landing
+on the suspension's limit), `MdtBclAddConeLimit` (the hinges, step 40, 1.4e-8), `MeQuaternionFiniteRotation` (the
+tyres' fast-spin integration) and `MeQuaternionFromTM` (`MdtBclAddHinge`'s angle). A trajectory cannot say
+whether that is the last bit of an x87 register or a wrong term that starts small. This asks each call: the
+scene runs on MathEngine's library, `ld --wrap` routes every call of those functions (and `MdtBclAddHinge`,
+`AddBSJoint`, `AddContactGroup` as controls) through a shadow that runs the shipped and the recovered function
+(the product's object at -m32 -O2, its symbols renamed `rec_*`) on the same constraint list and compares every
+word they write; the shipped rows go on. `glm_skeletal.sh`'s solver arm is the same instrument for GlmLib's joint.
+
+```
+verdict    the row bookkeeping identical in every call; every value within 1e-5 and, on values of 1e-3 or
+           more, 512 ulp; the control (KD_SELFTEST=1, the shipped function on both sides) zero
+measured   MdtBclAddCarWheel 2,400 calls, 19,200 rows: 1,834 values differ, at most 1.19e-07 (9 ulp)
+           MdtBclAddConeLimit 1,200 calls: 28 values, 5.96e-08 (64 ulp)
+           MdtBclAddHinge 2,588 calls, AddBSJoint 1,800, AddContactGroup 2,189: 0 differences
+           MeQuaternionFiniteRotation 273 of 2,400 results, 5.96e-08 (15 ulp); MeQuaternionFromTM 3,028 of
+           10,371, 5.96e-08 (2 ulp); bookkeeping 0 everywhere — x87 rounding, gcc 3.2 against gcc 15
+controls   MdtBclAddCarWheel's high suspension limit x1.001 in its limit row: 5.0e-04, FAIL; its Kd x1.0001:
+           6,626 values, 1,128 ulp, FAIL
+```
+
 ---
 
 ## Bisecting — when an object is known to be wrong
@@ -1028,6 +1143,10 @@ says.
 | `scene_chain.c` | 12-body articulated chain on joints, **collision-free** — the authoritative *trajectory* signal. Not solver-free: it drives `keaLCPSolver::solveLCP` 900 times, `MdtKeaAddConstraintForces` 900 and `keaPoolAlloc` 14,400, measured with gdb breakpoint counts on the stock build |
 | `scene_boxes_on_plane.c` | boxes tumbling, bouncing, settling. Diverges by design, but exercises the geometry dispatch — it caught the `__regparm` parameter shift after the collision-free scene had passed it |
 | `scene_ragdoll.c` | nine capsules on ball-socket joints dropped onto a plane and boxes. Exists because the other two make **not one Sphyl call** between them, and `IxSphylPrimitives` is 463,782 calls of the real game's load |
+| `scene_car.c` | Unreal II XMP's Raptor: a chassis and four tyres on `MdtCarWheel` joints driven through 600 steps as XMP's KCar drives one (`vehicle_lp64.sh`). Enters 26 of `MdtCarWheel`'s 27 functions and `MdtBclAddCarWheel` 2,400 times; 410 functions in all |
+| `scene_hinge.c` | XMP's KHinge types, a KConeLimit, and Golem's ragdoll hinge and cone limit, collision-free. Enters `MdtConeLimit` 9/10, `MdtHinge` 4/6, `MdtLimit` 14/33, `MdtLimitController`, `MdtBclAddHinge` 2,588 and `MdtBclAddConeLimit` 1,200 times |
+| `scene_compare.py` | two trajectories of one scene: byte-identity, the first differing step, the worst, and the per-column envelope against a scene's `jitter` run |
+| `ab_joint.c` | the per-call shadow `ab_joint.sh` builds around the shipped library |
 | `difftest_pair.c` | the precision-tier driver `difftest_pair.sh` builds |
 | `ab_matrix.c`, `ab_integrate.c`, `ab_contact.c` | the per-function A/B drivers |
 | `hull_probe.c` | the convex-hull contract, every invariant `McdQHullTypes.h` claims in prose |

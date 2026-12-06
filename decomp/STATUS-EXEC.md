@@ -93,6 +93,18 @@ Ghidra's untyped `code` now take their callee's type in the generator, and `mcds
 under node as well, where such a call traps. The web artefact changes in those three objects. Details:
 `docs/STATE.md`, 2026-11-26 (later).
 
+## Gated 2026-12-06 for a third game, Unreal II XMP
+
+**Its car wheels, hinges and cone limits: no defect, at any width.** XMP's KCars put every wheel on an
+`MdtCarWheel` and set its suspension, steering, drive and brake every step; its maps' KHinges and KConeLimits and
+its Golem ragdolls use the hinge and the cone limit. `scene_car.c` and `scene_hinge.c` make those calls with the
+game's parameters. Each recovered object substituted alone: 142 of 145 bit-identical on each scene, the car wheel,
+hinge, cone limit and limit objects among them; the other three come down to four functions whose every call
+writes the same rows as MathEngine's, values within 1.2e-7 (`ab_joint.sh`). The whole product stays within 2.6x
+of how far MathEngine's own library departs from itself one ulp away; at LP64 (gcc and the NDK's clang) and
+wasm32 (-O2 and the shipping -O3 -pthread) the trajectories are bit-identical to the 32-bit control. Nothing
+UT2004 links changed. Details: `docs/STATE.md`, 2026-12-06 (vehicles).
+
 ## What is still open — and all of it is BEYOND UT2004
 
 None of the following affects the game. They are listed so that "complete" is a precise claim and
@@ -103,6 +115,12 @@ constraint types the game never instantiates (`MdtLinear1`, `MdtLinear2`, `MdtPr
 `MdtSpring`, `MdtUniversal`, `MdtCarWheel`, `MdtRPROJoint`, …), the XML asset writer, the profiler,
 debug draw, and `MdtLOD`. It compiles and it is byte-identical at i386; **it has never executed.**
 A different game driving Karma differently would be relying on code no measurement here covers.
+★ **Except, since 2026-12-06, what Unreal II XMP's vehicles and hinges run:** `MdtCarWheel` (26 of 27
+functions), `MdtHinge`, `MdtConeLimit`, `MdtLimit`'s stops, motor and controller, and their solvers
+(`MdtBclAddCarWheel`, `AddHinge`, `AddConeLimit`) execute in two scenes made as XMP makes its cars, hinges and
+Golem joints, against MathEngine's library at i386 (and call by call) and against the 32-bit control at LP64
+and wasm32 (`test/standalone/vehicle_lp64.sh`, `ab_joint.sh`). No defect. UT2004 still enters none of it; the
+36 is UT2004's count and stands.
 
 **2. `MdtLOD` carries two known 64-bit defects.** `bodyArray` is read four bytes wide where the
 field is eight, and the partition cursor steps `0x14`, which is the element size at 32-bit and half

@@ -1,3 +1,35 @@
+# XMP-VEHICLE-GATES 2026-12-06 ★ UNREAL II XMP'S CAR WHEELS, HINGES AND CONE LIMITS, GATED; NO DEFECT IN THEM.
+#                     UT2004 instantiates no car-wheel joint and its census never enters MdtHinge; XMP's KCars put
+#                     every wheel on an MdtCarWheel and its maps and Golem ragdolls use KHinge and KConeLimit. Its
+#                     census (a Raptor in XMP-Garden) enters MdtCarWheel, MdtBSJoint, MdtConeLimit and MdtHinge.
+#                       the scenes      test/standalone/scene_car.c (the Raptor: the 3239 drop's parameters, the
+#                                       calls KInitConstraintKarma, KUpdateConstraintParams, preKarmaStep and the
+#                                       tyre model make; a 3 m drop onto the suspension's limit, the handbrake
+#                                       turn, reverse) and scene_hinge.c (KHinge's four types, a KConeLimit,
+#                                       Golem's shoulder cone and limited elbow). scene_census: MdtCarWheel 26/27,
+#                                       MdtBclAddCarWheel 2,400 calls; MdtConeLimit 9/10, MdtHinge 4/6, MdtLimit
+#                                       14/33, MdtLimitController, MdtBclAddHinge 2,588, MdtBclAddConeLimit 1,200.
+#                       i386            substitute_test: 142 of 145 objects bit-identical on each scene, MdtCarWheel,
+#                                       MdtConeLimit, MdtHinge, MdtLimit, MdtUtils among them. The other three narrow
+#                                       (bisect_object) to MdtBclAddCarWheel, MdtBclAddConeLimit, MeQuaternion-
+#                                       FiniteRotation, MeQuaternionFromTM and keaMatrix_PcSparse_vanilla's known
+#                                       residue; ab_joint.sh runs every call of the first four beside the shipped
+#                                       function: the same rows every call, values within 1.2e-7 (64 ulp at most),
+#                                       x87 rounding. The whole product against MathEngine (vehicle_lp64.sh): first
+#                                       difference at the float floor, every column within 2.6x MathEngine's own
+#                                       departure from itself one ulp away.
+#                       LP64, wasm32    the product's trajectories BIT-IDENTICAL to its i386 SSE control on both
+#                                       scenes: x86-64 gcc, NDK r28c x86_64 clang, wasm32 -O2 and -O3 -pthread.
+#                       the controls    a mdtbody read at its i386 offset (c64 SIGSEGV), a setter of another type
+#                                       in setBodyFunc (wasm32 "function signature mismatch"), Kp/Kd swapped, Kd and
+#                                       a cone's stiffness x1.01 (the envelope, 280x .. 380,000x), the limit row
+#                                       x1.001 and Kd x1.0001 inside MdtBclAddCarWheel (ab_joint): each FAILS.
+#                     ⚠ THE FIRST-DIFFERENCE FLOOR WAS BLIND TO THE SWAPPED Kp/Kd: 4.8e-7 at the landing, 23.7
+#                     apart at the end. A wrong coefficient grows from zero; a pointer defect starts large. The new
+#                     gate holds each column to the original's own sensitivity (the scenes' `jitter` run) for that.
+#                     UT2004: nothing it links changed (no generator or product edit; split_libraries --check all
+#                     match). Not covered: the suspension's low limit (a hanging wheel rests at 0), the Resets,
+#                     MdtHingeSetLimit, MdtLimit's lock and motor-activation half; XMP calls none of them.
 # SKELETAL-GLM-REVISION 2026-11-26 ★★ A KARMA REVISION NO ARCHIVE CARRIES: Unreal II's GlmLib.dll links its own
 #                     MdtSkeletal, recovered BESIDE the SDK's as MdtSkeletalGlm, from the DLL's bytes.
 #                       the revision    the angle setters store sin AND cos of each half angle (0x16c/0x170 twist,

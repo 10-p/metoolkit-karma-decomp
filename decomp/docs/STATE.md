@@ -3,6 +3,72 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-12-06 (vehicles) — Unreal II XMP's car wheels, hinges and cone limits, gated at every width; no defect
+
+**karma this branch (xmp-vehicles, from xmp-hull-coplanar): test/ and docs/ only — no generator, product or header
+edit, so nothing UT2004 or its web artefact links changed.** Unreal II XMP's census (a KCar Raptor spawned in
+XMP-Garden) enters `MdtCarWheel`, `MdtBSJoint`, `MdtConeLimit` and `MdtHinge`; UT2004 instantiates no car wheel
+and never enters `MdtHinge`, and no scene here drove a car wheel or a cone limit. Two scenes now make the calls
+XMP's engine makes (engine-xmp KConstraint.cpp, KarmaSupport.cpp's tyre model, KPhysic.cpp; the 3239 drop's
+KCar.uc / Raptor.uc / KCarWheelJoint.uc / KHinge.uc / KConeLimit.uc; GlmRagdoll.cpp), and three gates read them.
+Full record: `../proven.txt` XMP-VEHICLE-GATES.
+
+```
+scene_car.c    the Raptor's chassis and four tyres on MdtCarWheel joints; KUpdateConstraintParams, preKarmaStep
+               (brake/drive motors, the steering controller, the fast-spin axis), the tyre model, KCar's Tick.
+               600 steps: a 3 m drop onto the suspension's high limit (the wheels stop at 0.493 of 0.5, at 0.520
+               with the limit at 1), full throttle to 1025 UU/s, brake + steer above HandbrakeThresh (60 handbrake
+               steps), turns, braking into reverse, coasting
+scene_hinge.c  KHinge HT_Springy / HT_Motor / HT_Controlled (MdtLimitController, ToggleDesired + KWake) / HT_Normal,
+               a KBSJoint + KConeLimit lamp past its 45 deg, Golem's shoulder (ball joint + cone, SetAxis) and
+               elbow (stops -5..60 deg, stiffness 1e4, restitution 0.3); collision-free; every limit reached
+census         car: MdtCarWheel 26/27, MdtBclAddCarWheel 2,400 calls, 410 functions; hinge: MdtConeLimit 9/10,
+               MdtHinge 4/6, MdtLimit 14/33, MdtLimitController 190, MdtBclAddHinge 2,588, MdtBclAddConeLimit 1,200
+substitute     142 of 145 bit-identical on each, MdtCarWheel, MdtConeLimit, MdtHinge, MdtLimit, MdtUtils among them;
+               car 3 within the 1e-3 band, hinge 3 past it (Golem's elbow); baselines.sh
+bisect         MdtBcl -> MdtBclAddCarWheel (car, step 39, 6.5e-7: the landing on the limit) / MdtBclAddConeLimit
+               (hinge, step 40, 1.4e-8); MeMath -> MeQuaternionFiniteRotation (the fast-spin integration, step 221,
+               1.0e-7) / MeQuaternionFromTM (MdtBclAddHinge's angle, step 1, 7.0e-10)
+ab_joint       NEW: those four, and MdtBclAddHinge / AddBSJoint / AddContactGroup as controls, call by call beside
+               the shipped functions inside the scenes (ld --wrap): the same rows in all 10,177 solver calls,
+               values within 1.19e-7 (64 ulp at most); 0 differences for the three controls; the self control 0
+vehicle_lp64   NEW: ref (shipped, x87), x87 and c32 (the product at i386), c64, wasm32 (node):
+                 car    x87 first step 24 3.5e-17, worst 9.0e-5, 2.6x the envelope; c32 3.9e-10, 9.6e-5, 1.8x
+                 hinge  x87 first step 1 7.0e-10, worst 0.23, 1.4x; c32 4.6e-10, 0.32, 1.6x
+                 c64 and wasm32 BIT-IDENTICAL to c32 on both scenes — so with -O3 -pthread -DNO_SSE_SUPPORT=1
+                 (the shipping web flags) and with the NDK r28c x86_64 clang as the LP64 candidate
+controls       MdtCarWheelGetHingeAxis reading mdtbody[1] at its i386 offset: c64 SIGSEGV; a 4-argument int
+               setter in setBodyFunc: wasm32 "function signature mismatch in MdtConstraintSetBodies"; the RAW
+               recovery (before the LP64 passes): c64 SIGSEGV on both scenes; Kp/Kd swapped, Kd x1.01, a cone's
+               stiffness x1.01: 380,000x / 17,000x / 280x the envelope; inside MdtBclAddCarWheel the limit row's
+               high limit x1.001 (5.0e-4) and Kd x1.0001 (1,128 ulp): ab_joint. Every one FAILS
+lp64_run       the existing harness on both scenes (KD_OUT=kd_lp64): AddressSanitizer at LP64 0 errors (the i386
+               control 0); no sanitizer, both BIT-IDENTICAL to i386 with -ffloat-store; PASS
+standalone     run-standalone 20 passed, 0 failed, 0 skipped (16 before: + substitute:scene_car, :scene_hinge at
+               their baselines, vehicle-lp64, ab-joint); every other gate's numbers as before (lineseg-lp64 75
+               shared, difftest at its baseline); split_libraries --check: 148 sources, all match
+```
+
+★ **THE FIRST-DIFFERENCE FLOOR IS BLIND TO A WRONG COEFFICIENT, AND IT WAS THE FIRST VERDICT THIS GATE HAD.**
+`lp64_pipeline.sh`'s rule (the first differing step within 1e-5) reads a pointer defect, which starts large. With
+Kp and Kd swapped in `MdtCarWheelSetSuspension` the car first differs by 4.8e-7, at the landing, and ends 23.7
+apart — the floor read PASS. A bound over the whole run would not do either: Golem's elbow (stiff stops with
+restitution) leaves MathEngine's own library 0.39 apart from itself when one initial value moves one ulp. So each
+column is held to the ORIGINAL's sensitivity, measured in the same run (`scene_compare.py --envelope`, the scenes'
+`jitter` mode): 10x what MathEngine departs from itself, where the product measures 2.6x at most.
+
+⚠ **A SCENE THAT PUSHES A SLEEPING BODY IS NOT XMP'S.** The drawbridge, asleep under XMP's auto-disable for 270
+steps with gravity added every step, left at 44 rad/s when its toggle woke it: `MdtBodyAddForce` accumulates on a
+disabled body. XMP's KWorldStepSafeTime calls preKarmaStep only for what it is about to evolve, and KHinge's
+Trigger wakes the actor (KWake); the scenes do both.
+
+⚠ **NOT COVERED, AND WHY.** The suspension's LOW limit (a hanging wheel rests at its reference, 0, not at -0.5),
+the four `Reset`s, `MdtHingeSetLimit`, and `MdtLimit`'s lock and motor-activation half (19 of its 33 functions):
+neither XMP's engine nor Golem calls them. The engine's own stepper and farfield (KWorldStepSafeTime,
+KUpdateContacts) are not this repository's: the scenes step with MstUniverseStep / MdtWorldStep. ⚠ **NOT DONE
+HERE:** the UT2004 tier (nothing UT2004 links changed) and the browser E2E (no web artefact changed); XMP itself
+on this product with its vehicles (the consumer's work).
+
 ## 2026-12-06 — the convex hull on game meshes: exact visibility, qhull's own tolerances
 
 **karma this branch (xmp-hull-coplanar); engine-ut2004 unchanged until it is merged, and then its web artefact

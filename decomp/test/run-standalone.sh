@@ -175,7 +175,9 @@ else
     # counts crashes, not bit-identity — `pass` increments in all three branches
     # including [ diverg]. This project quoted it as bit-identity once and a
     # bisect had to catch it. check_substitute reads both, separately.
-    for scene in scene_chain scene_boxes_on_plane scene_ragdoll; do
+    # scene_car and scene_hinge are Unreal II XMP's: its car-wheel joints, hinges and cone limits, which no
+    # UT2004 scene enters (test/README.md, vehicle_lp64.sh).
+    for scene in scene_chain scene_boxes_on_plane scene_ragdoll scene_car scene_hinge; do
         log="${KD_SCRATCH:-/tmp}/kd_sub_$scene.log"
         "$KD_T_STD/substitute_test.sh" "$KD_BUILD" "$KD_MT_LIB" \
             "$KD_T_STD/$scene.c" > "$log" 2>&1
@@ -218,6 +220,20 @@ run float-sentinel "every float-sentinel comparison at the sentinel, against the
 # STRUCTOR-VARIANTS, LP64-CXSMALLSORT-RECORDS, STRUCTOR-THIS-ALONE, WASM-CODE-CALLS).
 run mcdspace-lp64 "McdSpace's whole life at LP64, i386 and wasm32, against the shipped library" -- \
     "$KD_T_STD/mcdspace_lp64.sh"
+
+# Unreal II XMP's vehicles and hinges: a car on four MdtCarWheel joints driven as its KCar drives one, and the
+# hinges and cone limits of its maps and Golem ragdolls (scene_car.c, scene_hinge.c). UT2004 instantiates no car
+# wheel and its census never enters MdtHinge, so nothing else here executes that code. The product against the
+# SHIPPED library at i386 (each column within 10x MathEngine's own departure from itself one ulp away), and at
+# LP64 and wasm32 bit-identical to its 32-bit control (wasm32 under node, where a mistyped indirect call traps).
+run vehicle-lp64 "XMP's car, hinges and cone limits at i386, LP64 and wasm32, against the shipped library" -- \
+    "$KD_T_STD/vehicle_lp64.sh"
+
+# The same scenes on the shipped library, every call of the joint solvers they reach (MdtBclAddCarWheel,
+# AddConeLimit, AddHinge, ...) shadowed by the recovered function on the same input: the rows each adds
+# identical, every value within x87 rounding. What a trajectory cannot say about a float-floor difference.
+run ab-joint "the joint solvers XMP's scenes reach, call by call, against the shipped ones" -- \
+    "$KD_T_STD/ab_joint.sh"
 
 # Unreal II's GlmLib.dll links its own revision of the skeletal joint (sin and cos of each half limit angle),
 # recovered beside the SDK's as MdtSkeletalGlm. No gcc object is its yardstick; the DLL's code is: the lifted

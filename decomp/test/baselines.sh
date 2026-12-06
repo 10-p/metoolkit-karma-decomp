@@ -55,10 +55,22 @@ McdCylinderCylinderIntersect       1  20
 # 143/1 -> 144/0, 141/3 -> 142/2, 144 1 140 4 MdtPartition -> 145 0 141 4 -).
 # The remaining divergences are the collision path — the harness itself
 # annotates them "expected if on the collision path".
+#
+# scene_car and scene_hinge (2026-12-06, Unreal II XMP's car wheels, hinges and cone limits): MdtCarWheel,
+# MdtConeLimit, MdtHinge, MdtLimit and MdtUtils are bit-identical on both. The three that are not each come down
+# to one function (bisect_object.sh) whose every call ab_joint.sh compares with the shipped one — the same rows,
+# values within x87 rounding (at most 1.2e-7): MdtBcl is MdtBclAddCarWheel (car, first at the landing on the
+# suspension limit, step 39, 6.5e-7) and MdtBclAddConeLimit (hinge, step 40, 1.4e-8); MeMath is
+# MeQuaternionFiniteRotation (car: the tyres' fast-spin integration, step 221, 1.0e-7) and MeQuaternionFromTM
+# (hinge: MdtBclAddHinge's angle, step 1, 7.0e-10); keaMatrix_PcSparse_vanilla differs on every scene. The car
+# stays within the 1e-3 band; on the hinge scene Golem's elbow (stiff stops with restitution) amplifies them past
+# it, as it amplifies MathEngine's own library one ulp away (0.39; vehicle_lp64.sh's envelope).
 KD_BASE_SUBSTITUTE="
 scene_chain             145  0  144  0  -
 scene_boxes_on_plane    145  0  142  2  -
 scene_ragdoll           145  0  141  4  -
+scene_car               145  0  142  0  -
+scene_hinge             145  0  142  3  -
 "
 
 # --- lineseg_lp64.sh, the default case set ----------------------------------

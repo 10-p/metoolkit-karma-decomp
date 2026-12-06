@@ -50,7 +50,23 @@ standalone  run-standalone (recovery regenerated into a scratch folder): 14 pass
             same gate with the old file in a copy of the product gives the 2 again), so the old hull stood out of the
             true one there and the new one does not. Baseline updated (baselines.sh, test/README.md); re-run PASS, 75
             shared, c64 bit-identical to the i386 control in all 122,500 cases
-not run     the UT2004 tier, tier 3 (difftest_pair) and tier 4 (a match): no UT2004 on this machine; the browser E2E
+tier 3      difftest_pair with the new hull on both sides: no convex pair has a ret, count or dims difference (the old
+            file: one GJK count difference, its 2026-08 record)
+UT2004      engine-ut2004 2d0ffe7: ktrace_gate PASS at c31ed77b7323, K=1396 (== main); 600-frame candidates MATCH
+            MathEngine's build (== main); ktrace_subst controls MATCH; stack_shift PASS at both widths; ons_smoke 300 s
+            PASS on the 64-bit, 32-bit and drop-in builds; dropin_gap ZERO; census 722 of 2,019 functions, the same 37
+            objects never entered as main
+UT2004's    captured with gdb (UT2004 never logs a failed hull): 50 ONS maps, 18,127 builds. The new hull never fails
+hulls       one the stock game or the old file builds; the old file failed 842 the stock game builds (150 on stock maps)
+            and built 234 broken polyhedra. ONS-Torlan's vehicles leave the old file's trajectories at frame 492, reach
+            the same rest state, and both MATCH the stock game. Less exact in one place: ONS-Dawn's 6,555-unit pillar,
+            a 0.019-wide face merged at that scale's tolerance, up to 0.03 units off
+not run     the browser E2E and the Android builds of this file
+harnesses   seen while running them, older than this change: run-ut2004.sh's unquoted heredoc executes the backticks in
+            its own comments, prints build-native (x87) as the ktrace control where test/README.md says native-sse, and
+            its census line lacks -DKD_CENSUS=ON; ktrace_subst.sh reads $ENG without setting it, and its ALL covers the
+            13 McdConvex objects only since the split into 14 libraries; ctl-none's "must MISMATCH" reads MATCH on main
+            too; census_report.py's default --objdir predates the split (pass a flat directory of every library's .c.o)
 ```
 
 ## 2026-11-26 (GlmLib) — a second revision of the skeletal joint: GlmLib.dll's MdtSkeletal, beside the SDK's

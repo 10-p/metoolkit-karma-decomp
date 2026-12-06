@@ -33,7 +33,8 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
             UT2004's objects untouched (SKELETAL-GLM-REVISION) · run-standalone 16 gates with glm-skeletal
 2026-12-06: the convex hull replacement on game meshes: it failed all 133 of Unreal II XMP's hulls (flat faces flat
             only to float rounding). Visibility exact on a grid, qhull's own float tolerances; the probe's tiers gain
-            four game meshes (proven.txt, libMcdConvexCreateHull, 2026-12-06)
+            four game meshes (proven.txt, libMcdConvexCreateHull, 2026-12-06) · UT2004 tier PASS; over 50 ONS maps it
+            builds every hull the stock game builds, 150 of which on stock maps the old file had silently dropped
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This

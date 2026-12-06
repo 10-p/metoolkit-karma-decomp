@@ -6547,8 +6547,39 @@ IxConvexTriList       RELEASED 2026-08-23, and the tenth and last pair the censu
 #                 0.004 (baselines.sh carried them as 2 shared differences);
 #                 with the rewrite all 17,500 convex cases agree. The old
 #                 hull stood out of the true one there.
-#   NOT RE-RUN    tiers 3 and 4 (difftest_pair, a UT2004 match): no UT2004 on
-#                 the machine this was measured on.
+#   tier 3        difftest_pair with this hull on both sides, 200k per pair:
+#                 McdGjkCgIntersect 46,983 touching / 0 count differences,
+#                 McdConvexMeshTriangleListIntersect 175,355 / 0,
+#                 McdSphylConvexMeshIntersect 67,066 / 0: no convex pair has
+#                 a ret, count or dims difference (the old file: 46,984 / 1,
+#                 this entry's 2026-08 record). The 11 non-convex pairs as
+#                 their baseline.
+#   tier 4        UT2004 (engine-ut2004 2d0ffe7): ktrace_gate PASS at
+#                 c31ed77b7323, K=1396 (== main); the 600-frame candidates
+#                 MATCH MathEngine's build, byte-identical to main's;
+#                 ktrace_subst ctl-all/ctl-none MATCH (== main); stack_shift
+#                 PASS at both widths (948f941dbf67); ons_smoke 300 s PASS on
+#                 the 64-bit, 32-bit and drop-in builds; dropin_gap ZERO;
+#                 census 722 of 2,019 functions (main 718 of 2,014), the same
+#                 37 objects never entered, kd_convexhull alone differs.
+#   UT2004 hulls  UT2004 never logs a failed hull (KUtils.cpp's line is
+#                 commented out), so every McdConvexMeshCreateHull call was
+#                 captured with gdb: 50 ONS maps, 18,127 builds, 14,415
+#                 distinct inputs. This file never fails a hull the stock game
+#                 or the old file builds (its one failure is exactly flat,
+#                 rejected by all three); the OLD file failed 842 the stock
+#                 game builds (150 on stock maps) and built 234 broken
+#                 polyhedra; this file's hulls hold every input point to 1e-5
+#                 of the largest coordinate. Less exact in one place: ONS-Dawn's
+#                 pillar (6,555 units long, 1.4 x 3.1 across, 5 instances), a
+#                 0.019-wide face merged into its neighbour at that scale's
+#                 tolerance, up to 0.03 units off, volume -0.7..-1.2%.
+#   behaviour     ONS-Torlan's vehicles leave the old file's trajectories at
+#                 frame 492 (level hulls the old file failed or broke), reach
+#                 the same rest state, and both MATCH the stock game.
+#   load time     the heaviest map (ONS-Aridoom, 3,469 hulls) 63 ms LP64 /
+#                 112 ms x87 at -O0, qhull 86 ms; startup unchanged.
+#   NOT RUN       the browser E2E and the Android builds of this file.
 
 # --- libMdtKea, the solver ---------------------------------------------------
 #

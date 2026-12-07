@@ -105,6 +105,18 @@ of how far MathEngine's own library departs from itself one ulp away; at LP64 (g
 wasm32 (-O2 and the shipping -O3 -pthread) the trajectories are bit-identical to the 32-bit control. Nothing
 UT2004 links changed. Details: `docs/STATE.md`, 2026-12-06 (vehicles).
 
+**Its tyres against chassis, crates and each other (2026-12-07): no defect, at any width.** XMP's vehicles call
+`McdBoxCylinderIntersect`, `McdBoxSphereIntersect` and `McdCylinderSphereIntersect`, which UT2004 registers and
+never calls. `difftest_pair.sh` now drives each (200,000 cases of XMP's shapes in six categories: resting, deep,
+near the tolerance, on edges and corners, exact ties) against MathEngine's object, and `pair_lp64.sh` drives the
+whole product through the interaction table as XMP's engine does: at LP64 (gcc and the NDK's clang) and wasm32
+(-O2 and the shipping -O3 -pthread) bit-identical to the 32-bit control in all 36,000 cases. What differs from
+MathEngine at i386 is x87 rounding at knife edges — less than MathEngine departs from itself under a 1e-7 nudge —
+traced to two functions gcc 15 inlines or clones where gcc 3.2 did not; it is recorded, not repaired (a repair
+reaches UT2004's objects). On the way the standalone tier learned to see a defect that changes only a contact's
+position or only a touch decision, which it could not before. Nothing UT2004 links changed. Details:
+`docs/STATE.md`, 2026-12-07.
+
 ## What is still open — and all of it is BEYOND UT2004
 
 None of the following affects the game. They are listed so that "complete" is a precise claim and
@@ -120,7 +132,12 @@ functions), `MdtHinge`, `MdtConeLimit`, `MdtLimit`'s stops, motor and controller
 (`MdtBclAddCarWheel`, `AddHinge`, `AddConeLimit`) execute in two scenes made as XMP makes its cars, hinges and
 Golem joints, against MathEngine's library at i386 (and call by call) and against the 32-bit control at LP64
 and wasm32 (`test/standalone/vehicle_lp64.sh`, `ab_joint.sh`). No defect. UT2004 still enters none of it; the
-36 is UT2004's count and stands.
+36 is UT2004's count and stands. ★ **And since 2026-12-07, three collision pairs XMP's tyres call:**
+`IxBoxCylinder`, `IxBoxSphere` and `IxCylinderSphere` count among UT2004's 111 entered objects only because their
+registration runs at start-up; their intersect functions do not run in UT2004's census (Box x Sphere did once:
+5,101 calls in a 900 s match on ONS-UCMP-ABC-ECE). They are driven now at i386 against MathEngine's objects and at LP64 and wasm32
+against the 32-bit control (`difftest_pair.sh`, `pair_lp64.sh`). Their `...SafeTime` functions are not: neither
+game calls them.
 
 **2. `MdtLOD` carries two known 64-bit defects.** `bodyArray` is read four bytes wide where the
 field is eight, and the partition cursor steps `0x14`, which is the element size at 32-bit and half

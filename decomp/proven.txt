@@ -1,3 +1,72 @@
+# XMP-PAIR-GATES      2026-12-07 ★ UNREAL II XMP'S TYRE PAIRS GATED: Box x Cylinder, Box x Sphere, Cylinder x Sphere.
+#                     NO SEMANTIC DEFECT; THE i386 RESIDUE IS x87 ROUNDING, LOCALISED, AND THE TIER NOW SEES WHAT IT
+#                     COULD NOT. UT2004 registers the three and never calls them (b1all: RegisterInteraction once
+#                     each); XMP's census enters McdBoxCylinderIntersect / OverlapOBBCyl / BoxCylIntersect 389 times,
+#                     McdBoxSphereIntersect / McdVanillaOverlapOBBSphere 7,609, McdCylinderSphereIntersect /
+#                     OverlapCylSphere 37 (the SafeTime functions never). No gate had driven any of them; HANDOVER.md
+#                     §3's "clean on the synthetic driver" line named Box x Cylinder and Cylinder x Sphere, which the
+#                     driver never had, and IxBoxSphere's evidence was 5,101 shadow calls on one UT2004 map.
+#                       the cases       test/standalone/pair_cases.h: XMP's shapes in Karma units (chassis, crates,
+#                                       slabs; tyre and Golem-limb cylinders; tyre, head and boulder spheres), six
+#                                       categories (scatter, resting, deep, near-miss, edge, grid's exact ties),
+#                                       exact gaps by support points, world frames near the origin, at XMP-Garden's
+#                                       bay (642.8 85.0 -8.8) and far out. gcov: every line of the three intersect
+#                                       paths but two unreachable ones and `contactMaxCount < 1`.
+#                       difftest        three rows, 200,000 cases each, ret / count / dims / values:
+#                                       Box x Cylinder 28 / 199 / 1 / 9, Box x Sphere 281 / 0 / 0 / 0, Cylinder x
+#                                       Sphere 3 / 0 / 1 / 0. KD_SELFTEST=1: 0, worst delta 0. MathEngine against
+#                                       itself under KD_JITTER 1e-7: 175 / 641 / 238 / 105, 57 / 0 / 602 / 352,
+#                                       75 / 0 / 446 / 0 — larger than the recovery's departure, on every pair.
+#                       localised       (bisect_static.sh's forward-to-the-shipped-copy method, extended to
+#                                       globals; both controls hold: nothing forwarded = the baseline, the root
+#                                       forwarded = 0 and delta 0)
+#                                       Box x Sphere: 280 at a sphere EXACTLY at the contact tolerance, one 4e-5
+#                                       beyond it where floats are 6e-5 apart (XMP-Garden's bay). gcc 15
+#                                       inlines the static McdVanillaOverlapOBBSphere that gcc 3.2 kept out of line
+#                                       (shipped `_Z26McdVanillaOverlapOBBSphere...`, 0x4a0), and the x87 compares
+#                                       the relative position at 80 bits where the shipped code stored tAB.row[3] as
+#                                       floats and read them through the pointer. The same object built with the
+#                                       static out of line: BIT-IDENTICAL to the shipped one on all 200,000.
+#                                       Box x Cylinder: the static McdVanillaSegmentCylinderIntersect (28 ret, 195
+#                                       count; recovered as a .constprop clone; per call over 1,698,540 calls on the
+#                                       same rounded inputs, return and tOutMin never differ, tInMax in 24,326 by a
+#                                       few ulps) and OverlapOBBCyl's own body (4 count, 1 dims, 8 values: the same
+#                                       equal-depth contacts in another order or another point of a flat cap contact,
+#                                       where an axis ties; over 200,000 calls the overlap decision never differs).
+#                                       The shipped static rounds seven values through 4-byte slots — B before an
+#                                       integer sign flip, tEnterNum, tExitNum, z+hh after an 80-bit compare, and
+#                                       four products the second pair of comparisons reads back as floats; the
+#                                       generator's FLOAT_TEXT_REPAIRS restores three of them for IxCylinderTriList
+#                                       and IxCylinderCylinder's copies and none for IxBoxCylinder's, and those three
+#                                       alone move one case here (199 -> 198). Cylinder x Sphere: OverlapCylSphere
+#                                       forwarded -> 0, delta 0 (3 ret at gap = eps, 1 side/rim tie at the bay).
+#                       not fixed       x87 only (no 80-bit boundary is crossed at SSE, LP64 or wasm32), inside
+#                                       MathEngine's own resolution, in code UT2004 does not call. The repair is a
+#                                       generator rule — a static the shipped object keeps out of line stays out of
+#                                       line on x87 (an x87-only noinline beside KD_F32), per object — and it reaches
+#                                       UT2004-called objects: gcc's inlining and IPA-CP turned off one object at a
+#                                       time take IxBoxBox's 1 count to 0 (worst delta 1.5e-5 -> 2.4e-7) but
+#                                       IxSphereTriList 137 -> 149 dims and IxBoxCylinder to 40 / 225, because that
+#                                       also stops what gcc 3.2 did inline. The owner's call.
+#                       LP64, wasm32    test/standalone/pair_lp64.sh: the product through the interaction table on
+#                                       XMP's framework, 36,000 cases; c64 (gcc, and NDK r28c x86_64 clang) and wasm32
+#                                       (-O2, and -O3 -pthread -DNO_SSE_SUPPORT=1) BIT-IDENTICAL to the i386 SSE
+#                                       control in every field and its definedness; the control against the shipped
+#                                       library: 149 knife edges (the shipped answer moves with its inputs by 4 ulps,
+#                                       origin and rotation rows, measured per case) and 9 Box x Cylinder count +-1
+#                                       pinned (baselines.sh KD_BASE_PAIR). The raw recovery: c64 dies in sysmalloc.
+#                       the tier        run-standalone's check_difftest read only the count and dims lines, and the
+#                                       driver dumped value outliers without counting them: a mutant that swaps a
+#                                       term in Box x Sphere's contact position (values 121,985, decisions all as
+#                                       recorded) and one that flips its tolerance `<=` (ret 295 for 281) passed it.
+#                                       It now asserts ret/touch, count, dims and values per pair (the earlier
+#                                       fourteen: ret 0; values McdGjk 2, IxBoxTriList 20) and that every pair ran.
+#                       the controls    ten mutants, one line of a flattened product each: every one caught —
+#                                       difftest the seven arithmetic ones, pair-lp64 nine; the radius and mScale read
+#                                       at their i386 offsets (c64 != c32 in 6,713 / 3,731) and the intersect
+#                                       registered as a 3-argument function (wasm32 "function signature mismatch")
+#                                       by pair-lp64 alone, the tolerance flip by difftest alone (a knife edge there).
+#                     UT2004: nothing it links changed (test/ and docs only; no generator or product edit).
 # XMP-VEHICLE-GATES 2026-12-06 ★ UNREAL II XMP'S CAR WHEELS, HINGES AND CONE LIMITS, GATED; NO DEFECT IN THEM.
 #                     UT2004 instantiates no car-wheel joint and its census never enters MdtHinge; XMP's KCars put
 #                     every wheel on an MdtCarWheel and its maps and Golem ragdolls use KHinge and KConeLimit. Its

@@ -125,21 +125,30 @@ fi
 # divergence and also one that disappeared, which an exit code cannot.
 
 check_difftest() {   # stdin: the difftest log
-    local log="$1" bad=0 pair cnt dims want_c want_d
-    while read -r pair cnt dims; do
-        want_c=0; want_d=0
-        while read -r bp bc bd; do
-            [ "$bp" = "$pair" ] && { want_c=$bc; want_d=$bd; }
-        done <<< "$(printf '%s\n' "$KD_BASE_DIFFTEST" | grep -E '^[A-Za-z]')"
-        if [ "$cnt" != "$want_c" ] || [ "$dims" != "$want_d" ]; then
-            printf '   %-38s count %s (want %s)  dims %s (want %s)\n' \
-                   "$pair" "$cnt" "$want_c" "$dims" "$want_d"
+    # every pair's four numbers against baselines.sh: ret/touch, contact count, contact dims, and values (a pair
+    # agreeing in every decision with a value more than 1e-3 apart). The first and the last were not read until
+    # 2026-12-07, so a defect that flipped only touch decisions or moved only positions passed.
+    local log="$1" bad=0 pair ret cnt dims vals want
+    while read -r pair ret cnt dims vals; do
+        want=$(printf '%s\n' "$KD_BASE_DIFFTEST" | awk -v p="$pair" '$1==p {print $2, $3, $4, $5}')
+        [ -z "$want" ] && want="0 0 0 0"
+        if [ "$ret $cnt $dims $vals" != "$want" ]; then
+            printf '   %-38s ret/touch count dims values %s %s %s %s (want %s)\n' \
+                   "$pair" "$ret" "$cnt" "$dims" "$vals" "$want"
             bad=$((bad + 1))
         fi
     done < <(awk '
-        /^Mcd.*Intersect:/ { p = $1; sub(/:$/, "", p) }
-        /DIFFERENT contact count/ { c = $NF }
-        /DIFFERENT contact dims/  { print p, c, $NF }' "$log")
+        /^Mcd.*Intersect:/          { p = $1; sub(/:$/, "", p) }
+        /DIFFERENT ret\/touch/      { r = $NF }
+        /DIFFERENT contact count/   { c = $NF }
+        /DIFFERENT contact dims/    { d = $NF }
+        /DIFFERENT values/          { print p, r, c, d, $NF }' "$log")
+    # every pair in the driver's table must have run: a driver that dies on one pair prints nothing for the
+    # pairs after it, and a missing block would otherwise read as "nothing differs"
+    local p
+    for p in $(grep -oE '^ *\{ "Mcd[A-Za-z]+"' "$KD_T_STD/difftest_pair.c" | grep -oE 'Mcd[A-Za-z]+'); do
+        grep -q "^$p: " "$log" || { echo "   no result for $p: the driver did not reach it"; bad=$((bad + 1)); }
+    done
     [ "$bad" = 0 ]
 }
 
@@ -234,6 +243,15 @@ run vehicle-lp64 "XMP's car, hinges and cone limits at i386, LP64 and wasm32, ag
 # identical, every value within x87 rounding. What a trajectory cannot say about a float-floor difference.
 run ab-joint "the joint solvers XMP's scenes reach, call by call, against the shipped ones" -- \
     "$KD_T_STD/ab_joint.sh"
+
+# Unreal II XMP's tyres against its chassis, crates and each other: Box x Cylinder, Box x Sphere and Cylinder x
+# Sphere, which UT2004 registers and never calls (pair_cases.h makes their cases; difftest above drives each
+# recovered interaction against the shipped one at i386). Here the whole product, called through the interaction
+# table as XMP's farfield calls them: against the SHIPPED library, every decision but at the shipped library's own
+# knife edges and every value within 1e-3 (the residue pinned in baselines.sh), and at LP64 and wasm32 (node)
+# bit-identical to the 32-bit control.
+run pair-lp64 "XMP's tyre pairs at i386, LP64 and wasm32, against the shipped library" -- \
+    "$KD_T_STD/pair_lp64.sh"
 
 # Unreal II's GlmLib.dll links its own revision of the skeletal joint (sin and cos of each half limit angle),
 # recovered beside the SDK's as MdtSkeletalGlm. No gcc object is its yardstick; the DLL's code is: the lifted

@@ -297,6 +297,7 @@ Runs the shipped intersection function and the recovered one side by side on ide
 ```bash
 ./test/standalone/difftest_pair.sh /tmp/kd_build $MT                          # all pairs
 ./test/standalone/difftest_pair.sh /tmp/kd_build $MT McdBoxBoxIntersect
+./test/standalone/difftest_pair.sh /tmp/kd_build $MT McdBoxSphereIntersect    # an XMP tyre pair (pair_cases.h)
 KD_CORNER=1 ./test/standalone/difftest_pair.sh /tmp/kd_build $MT McdCylinderTriangleListIntersect 30000
 KD_GRID=1   ./test/standalone/difftest_pair.sh /tmp/kd_build $MT McdCylinderCylinderIntersect
 KD_JITTER=1 ./test/standalone/difftest_pair.sh /tmp/kd_build $MT McdCylinderCylinderIntersect
@@ -319,6 +320,57 @@ McdBoxBoxIntersect: 20000 pairs, 3609 touching (18.0%)
   DIFFERENT ret/touch    : 0     contact count: 0     contact dims: 0
   -> PASS -- every discrete decision matches
 ```
+
+**FOUR numbers per pair are asserted against `baselines.sh`, since 2026-12-07: ret/touch, contact count,
+contact dims, and VALUES** — the pairs that agree in every decision and still have a contact position, normal
+or separation (or the result normal) more than 1e-3 apart (`DIFFERENT values >1e-3`). Until then
+`run-standalone.sh` read the count and dims lines only, and the driver dumped a value outlier without counting
+it: a defect that flipped only touch decisions, or a term swapped in a contact's position, passed the tier (the
+`boxsphere-pos-term` mutant below is exactly that). The runner also checks that every pair in the driver's
+table produced a result, so a driver that dies on one pair cannot pass by printing nothing for the rest.
+
+**Unreal II XMP's tyre pairs** (2026-12-07): `McdBoxCylinderIntersect`, `McdBoxSphereIntersect` and
+`McdCylinderSphereIntersect`, which UT2004 registers and never calls and XMP's census enters 389, 7,609 and 37
+times. Their rows take their cases from `pair_cases.h` (shared with `pair_lp64.sh`), not from `reshape()`: XMP's
+shapes in Karma units — chassis, crates and slabs; tyres and Golem's limbs as cylinders; tyres, heads and
+boulders as spheres — in six categories by case index modulo six, each reported on its own line:
+
+```
+scatter    random orientations and positions across both bounding spheres
+resting    model2 on a face (or a cylinder's cap or side) within +-2 contact tolerances: a tyre rolling on a
+           crate, lying flat, cambered onto its rim
+deep       along a face normal up to 0.8 of the smaller shape, or model2's centre inside model1
+near-miss  just beyond the tolerance, and straddling it at (1 + k/1024) tolerances
+edge       inside an edge's or a vertex's normal cone: a sphere on a box edge or corner, a rim on an edge
+grid       exact ties: axis-aligned, sizes on a 1/32 grid, positions on 1/64, contact on an edge or a corner,
+           at a face's centre, a cube with model2 at its centre, a sphere exactly at the tolerance
+```
+
+A gap is exact whatever the shapes: model2's support point along -d is put at model1's along d plus g d, so
+the plane between them separates them by g. The world frame is near the origin, around XMP-Garden's vehicle
+bay (642.8 85.0 -8.8 Karma units, f32 spacing 6e-5) or far out. `KD_GRID`, `KD_ORIGIN`, `KD_SPREAD`,
+`KD_FIXEDSHAPE` and `KD_WARM` do not apply to these rows; `KD_SELFTEST` and `KD_JITTER` do. A dump names the
+case (`[case box-sphere near-miss #49, construction 0, gap 0.00999999978]`).
+
+```
+200,000 cases each, 2026-12-07         ret  count  dims  values   (MathEngine against itself, KD_JITTER 1e-7)
+McdBoxCylinderIntersect                 28    199     1       9    175 ret, 641 count, 238 dims, 105 values
+McdBoxSphereIntersect                  281      0     0       0     57 ret,                602 dims, 352 values
+McdCylinderSphereIntersect               3      0     1       0     75 ret,                446 dims
+KD_SELFTEST=1 (the shipped object against itself): 0 on all three, worst delta 0
+```
+
+Every one of those is x87 rounding at a knife edge, localised function by function against the shipped copies
+(`../proven.txt` XMP-PAIR-GATES): Box x Sphere's are at a sphere EXACTLY at the contact tolerance (280; the
+281st 4e-5 beyond it, at the bay's 6e-5 float spacing), and the
+object is bit-identical to the shipped one on all 200,000 once its static `McdVanillaOverlapOBBSphere` is kept
+out of line as gcc 3.2 kept it (gcc 15 inlines it, and the x87 then compares the relative position at 80 bits
+where the shipped code had stored it as floats); Box x Cylinder's are its segment-clip static
+(`McdVanillaSegmentCylinderIntersect`: 28 ret, 195 count) and `OverlapOBBCyl`'s own body (4 count, 1 dims, 8
+values); Cylinder x Sphere's are `OverlapCylSphere`'s. gcov over the case set: every line of the three
+intersect paths but two that cannot be reached (a sign whose dot product is -|t⊥| by construction, a parallel
+clip pre-empted by an earlier test) and the `contactMaxCount < 1` branch; the SafeTime functions, which XMP
+never calls, are not driven.
 
 > **`../HANDOVER.md` §4 still tells you to stage the quarantined `IxBoxTriList` into a COPY of the
 > build dir or this will not link. That is obsolete.** `IxBoxTriList` was released in the eighth
@@ -985,6 +1037,87 @@ controls   MdtBclAddCarWheel's high suspension limit x1.001 in its limit row: 5.
            6,626 values, 1,128 ulp, FAIL
 ```
 
+### `pair_lp64.sh` — XMP's tyre pairs at i386, LP64 and wasm32, against the SHIPPED library
+
+```bash
+./test/standalone/pair_lp64.sh                                  # the product, 3 pairs x 6 categories x 2000, ~30 s
+KD_PAIR_SRC=/tmp/kd_lp64/allobj ./test/standalone/pair_lp64.sh  # a post-passed generator tree
+KD_PAIR_N=500 ./test/standalone/pair_lp64.sh                    # cases per category (the baseline is at 2000)
+KD_PAIR_NUDGE=16 ./test/standalone/pair_lp64.sh                 # the knife edges' input moves, in ulps (4)
+KD_KEEP=1 ./test/standalone/pair_lp64.sh                        # keep the binaries and the four outputs
+KD_WASMFLAGS="-O3 -pthread -DNO_SSE_SUPPORT=1" ./test/standalone/pair_lp64.sh   # the shipping web build
+KD_CC64=$KD_NDK/x86_64-linux-android24-clang KD_LIBS64="-lc++abi -lm" KD_LDFLAGS64=-static \
+  ./test/standalone/pair_lp64.sh                                # Android's x86_64 ABI as the candidate
+```
+
+`McdBoxCylinderIntersect`, `McdBoxSphereIntersect` and `McdCylinderSphereIntersect` — a tyre (a cylinder or a
+sphere) against a chassis or a crate (a box) and against another tyre. UT2004 registers them and never calls
+them; Unreal II XMP's census enters them 389, 7,609 and 37 times. `difftest_pair.sh` drives each recovered
+interaction against the shipped one at i386 with the shipped geometry objects linked; this drives the whole
+PRODUCT, at every width it ships at, the way XMP's farfield calls them: XMP's framework (`McdInit(3, 400, 600,
+1)` and its registration order, KarmaSupport.cpp) and each pair called through the interaction table
+(`McdFrameworkGetInteractions(...)->intersectFn`, KFarfield.cpp `KBatchIntersectBucket`), over `pair_cases.h`'s
+case set (its block under `difftest_pair.sh` above). Each case runs twice, the result, the contact array and
+the stack beneath the call poisoned with two patterns; a field that differs between the two runs is printed `u`.
+
+Four builds: `ref` (the SHIPPED i386 archives), `c32` (the product at i386 with SSE math: the 32-bit control),
+`c64` (LP64; `KD_CC64` for another ABI) and `wasm32` (emcc, the product's flags, all cases in one node process:
+an indirect call to a function of another type traps, and the cases after it never run). `pair_compare.py`:
+
+```
+c64, wasm32 against c32   BIT-IDENTICAL: every token of every case, the definedness of each field included
+c32 against ref           every decision (ret, touch, count, the contacts' dims as a multiset) the same, every
+                          value within 1e-3 (contacts matched to the nearest of the same dims), EXCEPT on a knife
+                          edge: a case where the SHIPPED library's own answer moves when model2's origin or a row
+                          of either model's rotation moves 4 ulps (measured per case in each build; bit 0 a
+                          decision moves, bit 1 a value). What is left is pinned in baselines.sh KD_BASE_PAIR
+the inputs                identical in every build or NOT COMPARABLE (a digest per case): pair_cases.h draws
+                          24-bit integers, uses + - * / and sqrt only, and makes one draw per statement
+```
+
+★ **THE KNIFE MUST MOVE THE ROTATION TOO.** With the origin alone nudged, 100 Box x Cylinder cases read as value
+differences: a tyre's cap lying flat on a box face (contact normal along the cylinder's axis) gets its polygon's
+in-plane axes from a normalised cross product of the rounding noise in the RELATIVE ROTATION, so which points of
+the flat contact are reported is decided by rounding — and a translation nudge leaves that noise where it is.
+
+```
+the product, 2026-12-07 (36,000 cases)
+  c64     BIT-IDENTICAL to c32 in every case; so with the NDK r28c x86_64 clang (static bionic)
+  wasm32  BIT-IDENTICAL to c32 in every case; so with KD_WASMFLAGS="-O3 -pthread -DNO_SSE_SUPPORT=1"
+  c32     149 knife edges where it differs from the shipped library (allowed); 9 more, pinned: Box x Cylinder
+          deep 3 and edge 6, the contact count one apart where the 1%-of-depth contact filter or the segment
+          clip is decided by x87 against SSE rounding that no nudge of the inputs reproduces in the shipped
+          library (16 ulps leave 3, 64 leave 4, while 27% and 37% of the cases become knife edges); every other
+          case the shipped decisions, values within 1e-3 (at most 7.8e-4)
+  trees   the generator's post-passed tree (KD_PAIR_SRC=$KD_LP64/allobj): the same. The RAW recovery, before
+          the LP64 post-passes: c64 dies in glibc's sysmalloc assertion before its first case — FAIL, as the
+          gate must
+```
+
+The mutation controls, one line of a flattened copy of the product each (difftest: the object compiled the
+recovery's way into a copy of the build dir; this gate: `KD_PAIR_SRC`):
+
+```
+mutant                                                          difftest (200k)              pair-lp64
+Box x Sphere contact position, pfVar3[6] for [5] (swapped term) VALUES 121,985 only          c32 vs ref    FAIL
+Box x Sphere inside-branch dims 0x302 -> 0x301                  dims 28,668                  c32 vs ref    FAIL
+Box x Sphere `<=` -> `<` at the tolerance                       RET/TOUCH 295 (281) only     not seen: every
+                                                                                             flip is a knife edge
+Cyl x Sphere relative y from model1's x (pfVar3[0xc] for [0xd]) ret 109,725, dims 3,406      c32 vs ref    FAIL
+Cyl x Sphere rim normal, fVar2 for fVar3 (swapped term)         ret 33,223, dims 1,067 ...   c32 vs ref    FAIL
+Cyl x Sphere radius read at its i386 offset (+0x10)             not seen (inert at i386)     c64 != c32 in 6,713
+Box x Cyl separating axis along the cylinder, a term swapped    ret 9,266, count 5,160 ...   c32 vs ref    FAIL
+Box x Cyl framework mScale read at its i386 offset (+0x80)      not seen (inert at i386)     c64 != c32 in 3,731
+Box x Cyl contact filter at 2% of the depth for 1%              count 1,364 (199)            c32 vs ref    FAIL
+Box x Sphere registered as a 3-argument function                not seen (cdecl)             wasm32 "function
+                                                                                             signature mismatch"
+```
+
+The two columns are not redundant: the difftest sees the position and the tolerance mutants only through its
+values and ret/touch columns, which run-standalone has asserted since 2026-12-07; the i386-offset and wasm32
+mutants are seen by this gate alone. ⚠ **NOT COVERED:** the three `...SafeTime` functions (XMP never calls them), an exact-tie flip at the
+tolerance at any width but i386 (above), and the engine's own farfield and batching around the call.
+
 ---
 
 ## Bisecting — when an object is known to be wrong
@@ -1147,7 +1280,9 @@ says.
 | `scene_hinge.c` | XMP's KHinge types, a KConeLimit, and Golem's ragdoll hinge and cone limit, collision-free. Enters `MdtConeLimit` 9/10, `MdtHinge` 4/6, `MdtLimit` 14/33, `MdtLimitController`, `MdtBclAddHinge` 2,588 and `MdtBclAddConeLimit` 1,200 times |
 | `scene_compare.py` | two trajectories of one scene: byte-identity, the first differing step, the worst, and the per-column envelope against a scene's `jitter` run |
 | `ab_joint.c` | the per-call shadow `ab_joint.sh` builds around the shipped library |
-| `difftest_pair.c` | the precision-tier driver `difftest_pair.sh` builds |
+| `difftest_pair.c` | the precision-tier driver `difftest_pair.sh` builds; its three XMP rows take their cases from `pair_cases.h` |
+| `pair_cases.h` | XMP's tyre pairs' case set (Box x Cylinder, Box x Sphere, Cylinder x Sphere): XMP's shapes, six categories, exact gaps, bit-identical in every build; shared by `difftest_pair.c` and `pair_lp64.c` |
+| `pair_lp64.c`, `pair_compare.py` | the driver `pair_lp64.sh` builds four times (through the interaction table, as XMP's farfield calls them) and its verdict |
 | `ab_matrix.c`, `ab_integrate.c`, `ab_contact.c` | the per-function A/B drivers |
 | `hull_probe.c` | the convex-hull contract, every invariant `McdQHullTypes.h` claims in prose |
 | `kd_shadow.c` | the in-game shadow harness — hooks the registration, not the functions |

@@ -94,6 +94,12 @@ IX(ConvexTriList,   "McdConvexMeshTriangleListIntersect")
    the scenes" and nothing else. These two rows are the deterministic half. */
 IX(CylCyl,          "McdCylinderCylinderIntersect")
 IX(CylTriList,      "McdCylinderTriangleListIntersect")
+/* Unreal II XMP's vehicles enter three pairs UT2004 only registers: a tyre (a cylinder or a sphere) against a
+   chassis or a crate (a box) and against another tyre. pair_cases.h makes their cases. */
+IX(BoxCyl,          "McdBoxCylinderIntersect")
+IX(BoxSphere,       "McdBoxSphereIntersect")
+IX(CylSphere,       "McdCylinderSphereIntersect")
+#include "pair_cases.h"
 
 /* ---- geometry factories -------------------------------------------------- */
 static float kd_spread = 1.0f;
@@ -548,6 +554,7 @@ static const struct {
     ix_fn       orig, rec;
     geom_fn     g1, g2;
     float       spread;         /* how far apart to scatter them */
+    int         xmp;            /* 1 + a pair_cases.h pair: its cases come from there, not from reshape() */
 } PAIRS[] = {
     { "McdSphylConvexMeshIntersect", ix_orig_SphylConvexMesh, ix_rec_SphylConvexMesh,
       mk_sphyl, mk_convex, 1.6f },
@@ -598,6 +605,17 @@ static const struct {
       mk_cylinder, mk_cylinder, 1.4f },
     { "McdCylinderTriangleListIntersect", ix_orig_CylTriList, ix_rec_CylTriList,
       mk_cylinder, mk_trilist,  1.0f },
+    /* The three pairs Unreal II XMP's vehicles enter and UT2004 never calls (XMP's census, 2026-12-06:
+       389, 7,609 and 37 calls): tyres against chassis and crates and each other. Their cases are XMP's
+       shapes in six categories (pair_cases.h) — scattered, resting, deep, near the tolerance, on an edge
+       or a corner, and exact ties on a grid — the case index modulo six; the geometries made here are
+       resized every case. KD_GRID, KD_ORIGIN, KD_SPREAD, KD_FIXEDSHAPE and KD_WARM do not apply to them. */
+    { "McdBoxCylinderIntersect",    ix_orig_BoxCyl,    ix_rec_BoxCyl,
+      mk_box,      mk_cylinder, 1.0f, 1 + PC_BOXCYL },
+    { "McdBoxSphereIntersect",      ix_orig_BoxSphere, ix_rec_BoxSphere,
+      mk_box,      mk_sphere,   1.0f, 1 + PC_BOXSPHERE },
+    { "McdCylinderSphereIntersect", ix_orig_CylSphere, ix_rec_CylSphere,
+      mk_cylinder, mk_sphere,   1.0f, 1 + PC_CYLSPHERE },
 };
 #define NPAIRS ((int)(sizeof PAIRS / sizeof PAIRS[0]))
 
@@ -613,6 +631,10 @@ static const struct {
    of the boring one. */
 static int kd_dumpmax = DUMP_MAX;
 static const char *kd_dumponly;
+/* The two return values (dump() printed a literal 0/0 for them) and, for a pair_cases.h row, the case's
+   name — pair, category, index, construction, gap — which replays it on its own. */
+static int kd_ret_a, kd_ret_b;
+static char kd_case_note[128];
 static void dump(int *n, const char *fn, const char *what, int iter,
                  McdModelID m1, McdModelID m2,
                  const McdIntersectResult *ra, const McdIntersectResult *rb)
@@ -623,9 +645,9 @@ static void dump(int *n, const char *fn, const char *what, int iter,
     MeMatrix4Ptr t1 = McdModelGetTransformPtr(m1);
     MeMatrix4Ptr t2 = McdModelGetTransformPtr(m2);
     printf("  !! %s: %s differs at iteration %d "
-           "(ret %d/%d touch %d/%d count %d/%d)\n",
-           fn, what, iter, 0, 0, ra->touch, rb->touch,
-           ra->contactCount, rb->contactCount);
+           "(ret %d/%d touch %d/%d count %d/%d)%s\n",
+           fn, what, iter, kd_ret_a, kd_ret_b, ra->touch, rb->touch,
+           ra->contactCount, rb->contactCount, kd_case_note);
     printf("     tm1:");
     for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++)
         printf(" %.9g", (double)t1[i][j]);
@@ -756,9 +778,18 @@ int main(int argc, char **argv)
         McdModelID m2 = MstModelAndBodyCreate(u, PAIRS[k].g2(fw, 1), 1.0f);
 
         int retdiff = 0, countdiff = 0, dimsdiff = 0, exact = 0, touching = 0;
+        int valdiff = 0;            /* agreeing in every decision, a value off by more than 1e-3 */
         int genargs = 0;
         double worst_ok = 0.0;
         int dumped = 0;
+        /* a pair_cases.h row: its contact tolerance (the sum of the two models', as each function reads
+           it), and what each category did */
+        int xmp = PAIRS[k].xmp - 1;
+        int warm = xmp >= 0 ? 0 : kd_warm;          /* KD_WARM's tracks are for the scattered rows */
+        double xeps = (double)McdModelGetContactTolerance(m1) + McdModelGetContactTolerance(m2);
+        struct { int n, touch, contacts, ret, count, dims, vals; } xs[PC_NCAT];
+        memset(xs, 0, sizeof xs);
+        kd_case_note[0] = 0;
 
         int fixed2 = (PAIRS[k].g2 == mk_trilist);   /* a level does not move */
         /* Persistent across frames when KD_WARM is on; re-made every frame
@@ -771,7 +802,7 @@ int main(int argc, char **argv)
                has several `continue` paths and a counter updated at the bottom
                would silently stop advancing on exactly the iterations that
                diverge. */
-            int track_age = kd_warm ? (t % kd_warm) : 0;
+            int track_age = warm ? (t % warm) : 0;
             /* KD_SPREAD scales how far apart the bodies are scattered, which
                is how you move between contact REGIMES. The default puts the
                trilist tests at 92% touching with six to eleven contacts each —
@@ -779,7 +810,30 @@ int main(int argc, char **argv)
                one or two contacts, ~20% touching. They are different tests and
                they find different things. */
             void (*tmfn)(MeMatrix4Ptr, float) = kd_grid ? grid_tm : rand_tm;
-            if (!kd_warm || track_age == 0) {
+            int xcat = t % PC_NCAT;
+            if (xmp >= 0) {
+                /* XMP's shapes and configurations, the case (pair, t mod 6, t / 6) of pair_cases.h */
+                PcCase pc;
+                pc_make(xmp, xcat, t / PC_NCAT, xeps, &pc);
+                const PcShape *sh[2] = { &pc.s1, &pc.s2 };
+                McdModelID mm[2] = { m1, m2 };
+                for (int s = 0; s < 2; s++) {
+                    McdGeometryID g = McdModelGetGeometry(mm[s]);
+                    if (sh[s]->kind == PC_BOX)
+                        McdBoxSetDimensions(g, (MeReal)(2 * sh[s]->h[0]), (MeReal)(2 * sh[s]->h[1]),
+                                            (MeReal)(2 * sh[s]->h[2]));
+                    else if (sh[s]->kind == PC_CYL) {
+                        McdCylinderSetRadius((McdCylinderID)g, (MeReal)sh[s]->h[0]);
+                        McdCylinderSetHeight((McdCylinderID)g, (MeReal)(2 * sh[s]->h[1]));
+                    } else
+                        McdSphereSetRadius((McdSphereID)g, (MeReal)sh[s]->h[0]);
+                }
+                memcpy(McdModelGetTransformPtr(m1), pc.tm1, sizeof pc.tm1);
+                memcpy(McdModelGetTransformPtr(m2), pc.tm2, sizeof pc.tm2);
+                snprintf(kd_case_note, sizeof kd_case_note, "  [case %s %s #%d, construction %d, gap %.9g]",
+                         pc_pair_name[xmp], pc_cat_name[xcat], t / PC_NCAT, pc.sub, pc.gap);
+                xs[xcat].n++;
+            } else if (!warm || track_age == 0) {
                 reshape(m1, 0); reshape(m2, 1);
                 tmfn(McdModelGetTransformPtr(m1), PAIRS[k].spread * kd_spread);
                 if (!fixed2) tmfn(McdModelGetTransformPtr(m2),
@@ -795,7 +849,7 @@ int main(int argc, char **argv)
                 McdModelUpdate(fixed2 ? m1 : m2);
             }
 
-            if (kd_warm) {
+            if (warm) {
                 if (track_age == 0) {
                     /* End the previous track and start a clean one. Goodbye
                        returns the block to Karma's pool; without it a long run
@@ -826,7 +880,7 @@ int main(int argc, char **argv)
                the shadow harness's escape hatch, so the two can be A/B'd. */
             McdModelPair pair_b = pair;
             McdModelPair *pb = kd_sharecache ? &pair
-                             : (kd_warm ? &pair_warm_b : &pair_b);
+                             : (warm ? &pair_warm_b : &pair_b);
 
             McdContact cA[MAXC], cB[MAXC];
             McdIntersectResult rA, rB;
@@ -835,7 +889,7 @@ int main(int argc, char **argv)
             rA.pair = &pair; rA.contacts = cA; rA.contactMaxCount = MAXC;
             rB.pair = pb;    rB.contacts = cB; rB.contactMaxCount = MAXC;
 
-            if (kd_warm && kd_warmdebug && t < 64) {
+            if (warm && kd_warmdebug && t < 64) {
                 const float *cf = (const float *)pair.m_cachedData;
                 printf("  WARM t=%d age=%d cache=%p shared=%d normal=%.6f %.6f %.6f sep=%.6f\n",
                        t, track_age, pair.m_cachedData, (pb == &pair),
@@ -871,11 +925,19 @@ int main(int argc, char **argv)
                 }
             }
             if (rA.touch) touching++;
+            if (xmp >= 0) {
+                xs[xcat].touch += rA.touch != 0;
+                xs[xcat].contacts += rA.contactCount;
+            }
             if (a != b || rA.touch != rB.touch) {
+                if (xmp >= 0) xs[xcat].ret++;
+                kd_ret_a = a; kd_ret_b = b;
                 retdiff++; dump(&dumped, PAIRS[k].name, "ret/touch", t, m1, m2,
                                 &rA, &rB); continue;
             }
+            kd_ret_a = a; kd_ret_b = b;
             if (rA.contactCount != rB.contactCount) {
+                if (xmp >= 0) xs[xcat].count++;
                 countdiff++; dump(&dumped, PAIRS[k].name, "contact count", t, m1, m2,
                                   &rA, &rB); continue;
             }
@@ -900,6 +962,7 @@ int main(int argc, char **argv)
                 }
             if (structural) {
                 dimsdiff++;
+                if (xmp >= 0) xs[xcat].dims++;
                 if (kd_dimshist) {
                     int septie = 1;
                     for (int i = 0; i < rA.contactCount && i < MAXC; i++) {
@@ -921,14 +984,20 @@ int main(int argc, char **argv)
                ULP on Sphere x Sphere — so dump it with its inputs rather than
                burying it in a maximum. */
             if (pair_worst > worst_ok) worst_ok = pair_worst;
-            if (pair_worst > 1e-3)
+            if (pair_worst > 1e-3) {
+                /* counted, and asserted by run-standalone against baselines.sh: a term swapped in a
+                   contact's position or normal changes no decision, and the three counts above never
+                   see it */
+                valdiff++;
+                if (xmp >= 0) xs[xcat].vals++;
                 dump(&dumped, PAIRS[k].name, "contact position", t, m1, m2, &rA, &rB);
+            }
             if (!memcmp(cA, cB, sizeof(McdContact) * rA.contactCount)) exact++;
         }
 
         int bad = retdiff + countdiff + dimsdiff;
         failures += bad;
-        if (kd_warm) { McdCacheGoodbye(&pair); 
+        if (warm) { McdCacheGoodbye(&pair); 
                        if (!kd_sharecache) McdCacheGoodbye(&pair_warm_b); }
         printf("%s%s: %d pairs, %d touching (%.1f%%)\n",
                PAIRS[k].name, selftest ? " [SELFTEST: original vs original]" : "",
@@ -938,6 +1007,16 @@ int main(int argc, char **argv)
         printf("  DIFFERENT contact count: %d\n", countdiff);
         printf("  DIFFERENT contact dims : %d\n", dimsdiff);
         printf("  worst numeric delta    : %.3e  (over pairs that agreed)\n", worst_ok);
+        printf("  DIFFERENT values >1e-3 : %d\n", valdiff);
+        if (xmp >= 0) {
+            printf("  contact tolerance %.9g + %.9g; by category:\n",
+                   (double)McdModelGetContactTolerance(m1), (double)McdModelGetContactTolerance(m2));
+            printf("      %-10s %7s %8s %9s   %5s %5s %5s %6s\n", "category", "cases", "touching",
+                   "contacts", "ret", "count", "dims", "values");
+            for (int c = 0; c < PC_NCAT; c++)
+                printf("      %-10s %7d %8d %9d   %5d %5d %5d %6d\n", pc_cat_name[c], xs[c].n,
+                       xs[c].touch, xs[c].contacts, xs[c].ret, xs[c].count, xs[c].dims, xs[c].vals);
+        }
         if (kd_dimshist) {
             for (int i = 0; i < kd_dh_n; i++)
                 for (int j = i + 1; j < kd_dh_n; j++)

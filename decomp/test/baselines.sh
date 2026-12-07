@@ -29,21 +29,59 @@
 # engine-ut2004's karma/decompile tree object-for-object: identical.
 # ---------------------------------------------------------------------------
 
-# --- difftest_pair.sh, all 14 pairs, 200k transforms each ------------------
-# "<pair> <different-contact-count> <different-contact-dims>"
-# Anything not listed must be 0 0.
+# --- difftest_pair.sh, all 17 pairs, 200k transforms each ------------------
+# "<pair> <different-ret/touch> <different-contact-count> <different-contact-dims> <different-values>"
+# where <different-values> counts the pairs that agree in every decision and still
+# have a contact position, normal or separation, or the result normal, more than
+# 1e-3 apart. Anything not listed must be 0 0 0 0.
+#
+# The ret/touch and values columns are asserted since 2026-12-07. Until then
+# check_difftest read the count and dims lines only, and the driver dumped a value
+# outlier without counting it: a defect that flips only touch decisions, or a term
+# swapped in a contact's position, passed the tier. Measured that day, nothing
+# else changed: ret/touch 0 on all fourteen earlier pairs; values 2 on McdGjk
+# (two cases, a contact 6.0e-2 apart at worst) and 20 on IxBoxTriList (up to 2.0
+# apart; KIntersect bypasses that object, HANDOVER.md §3a), 0 elsewhere. The
+# driver always dumped those as "contact position differs"; they are pinned now,
+# not explained here.
 KD_BASE_DIFFTEST="
-McdBoxBoxIntersect                 1  0
-McdSphereTriangleListIntersect     0  137
-McdCylinderCylinderIntersect       1  20
+McdBoxBoxIntersect                 0    1    0    0
+McdGjkCgIntersect                  0    0    0    2
+McdSphereTriangleListIntersect     0    0  137    0
+McdBoxTriangleListIntersect        0    0    0   20
+McdCylinderCylinderIntersect       0    1   20    0
+McdBoxCylinderIntersect           28  199    1    9
+McdBoxSphereIntersect            281    0    0    0
+McdCylinderSphereIntersect         3    0    1    0
 "
 
-# The three above are the only pairs allowed to differ at all. Their causes are
-# recorded: IxCylinderCylinder's residue is smaller than the SHIPPED library's
-# own run-to-run self-consistency (KD_JITTER: 9,744 count_diff / 975 dims_diff
-# against itself at 1e-7 m input noise, versus our 1 / 20), which is why
-# CYLCYL-GRIND concluded that closing it "would demand more consistency than
-# MathEngine has".
+# IxBoxBox, IxSphereTriList and IxCylinderCylinder are the original three pairs
+# allowed to differ at all. Their causes are recorded: IxCylinderCylinder's residue
+# is smaller than the SHIPPED library's own run-to-run self-consistency (KD_JITTER:
+# 9,744 count_diff / 975 dims_diff against itself at 1e-7 m input noise, versus our
+# 1 / 20), which is why CYLCYL-GRIND concluded that closing it "would demand more
+# consistency than MathEngine has".
+#
+# The last three rows are Unreal II XMP's tyres (2026-12-07; pair_cases.h makes their
+# cases, six categories). Every difference is x87 rounding at a knife edge, localised
+# function by function against the shipped copies (proven.txt XMP-PAIR-GATES), and
+# smaller than MathEngine's own KD_JITTER departure on the same cases (175 ret / 641
+# count / 238 dims; 57 ret / 602 dims; 75 ret / 446 dims):
+#   IxBoxSphere       280 at a sphere EXACTLY at the contact tolerance (near-miss at
+#                     gap = eps, grid's exact ties), the 281st 4e-5 beyond it at the
+#                     bay, where floats are 6e-5 apart. gcc 15 inlines the static
+#                     McdVanillaOverlapOBBSphere that gcc 3.2 kept out of line, and the
+#                     x87 then compares the relative position at 80 bits where the
+#                     shipped code had stored it as floats: kept out of line, the
+#                     object is BIT-IDENTICAL to the shipped one on all 200,000.
+#   IxBoxCylinder     the static McdVanillaSegmentCylinderIntersect (28 ret, 195 count:
+#                     a .constprop clone, and tInMax rounded at other points than the
+#                     shipped spills — return and tOutMin never differ, 1.7 M calls)
+#                     and OverlapOBBCyl's own body (4 count, 1 dims, 8 values: the same
+#                     equal-depth contacts in another order, or another point of a flat
+#                     cap contact, where an axis ties).
+#   IxCylinderSphere  OverlapCylSphere: 3 ret at gap = eps exactly, 1 dims (side or rim
+#                     at a near tie, at XMP-Garden's float spacing).
 
 # --- substitute_test.sh, per scene -----------------------------------------
 # "<scene> <ran-cleanly> <crashed> <bit-identical> <diverged> <FAIL objects>"
@@ -105,4 +143,23 @@ KD_BASE_LINESEG="
 cases-per-category 2500
 aggregate end-inside        1
 aggregate degenerate       74
+"
+
+# --- pair_lp64.sh, the default case set -------------------------------------
+# "<pair> <category> <cases>": the recovered product at i386 with SSE math (c32)
+# against the SHIPPED library where the case is NOT a knife edge (the shipped
+# answer holds when its inputs move 4 ulps). c64 and wasm32 are c32 to the bit,
+# so these are the recovered source at every width, not this gate's question.
+# Anything not listed must be 0. Asserted only at the case count on the first line.
+#
+#   box-cylinder deep 3, edge 6: the contact count one apart (dims 0x6/0x7/0x9/0xa/
+#     0xb), where the 1%-of-depth contact filter or the segment clip is decided by
+#     x87 against SSE rounding that no 4-ulp nudge of the shipped library's inputs
+#     reproduces — at 16 and 64 ulps 3 and 4 remain while 27% and 37% of the cases
+#     become knife edges. The same kind as difftest's x87 residue for this pair
+#     (199 count) and as MathEngine's own departure under KD_JITTER (641 count).
+KD_BASE_PAIR="
+cases-per-category 2000
+box-cylinder deep           3
+box-cylinder edge           6
 "

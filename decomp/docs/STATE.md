@@ -3,6 +3,79 @@
 Where the recovery is, what is decided, and what is a trap. **Newest first.** This is the file to
 read before resuming; `../HANDOVER.md` is the depth behind it and `../proven.txt` is the evidence.
 
+## 2026-12-07 — Unreal II XMP's tyre pairs (Box x Cylinder, Box x Sphere, Cylinder x Sphere), gated at every width; no defect
+
+**karma this branch (xmp-vehicles): test/ and docs/ only — no generator, product or header edit, so nothing UT2004 or
+its web artefact links changed.** XMP's census enters `McdBoxCylinderIntersect` 389 times, `McdBoxSphereIntersect`
+7,609 and `McdCylinderSphereIntersect` 37: its tyres (cylinders, spheres) against chassis and crates (boxes) and
+each other. UT2004 registers the three and its census never calls them, and no gate drove them (HANDOVER.md §3's
+"clean on the synthetic driver" line names Box x Cylinder and Cylinder x Sphere, which the driver never had). Full
+record: `../proven.txt` XMP-PAIR-GATES.
+
+```
+the cases    test/standalone/pair_cases.h, shared by difftest_pair.c and pair_lp64.c: XMP's shapes in Karma units
+             (chassis, crates, slabs; tyre and Golem-limb cylinders; tyre, head and boulder spheres) in six
+             categories — scatter, resting (+-2 contact tolerances), deep, near-miss (and straddling the tolerance),
+             edge (edge and vertex cones, rims), grid (exact ties) — gaps exact by support points, world frames near
+             the origin, at XMP-Garden's bay (642.8 85.0 -8.8) and far out. gcov: every line of the three intersect
+             paths but two unreachable ones and `contactMaxCount < 1`
+difftest     NEW rows, 200,000 cases each, ret / count / dims / values: Box x Cylinder 28 / 199 / 1 / 9, Box x
+             Sphere 281 / 0 / 0 / 0, Cylinder x Sphere 3 / 0 / 1 / 0. KD_SELFTEST 0, delta 0. MathEngine against
+             itself under KD_JITTER 1e-7: 175 / 641 / 238 / 105, 57 / 0 / 602 / 352, 75 / 0 / 446 / 0
+localised    every difference x87 rounding at a knife edge (a function forwarded to the shipped copy at a time, both
+             controls holding). Box x Sphere: 280 of 281 at a sphere EXACTLY at the tolerance (one 4e-5 beyond it,
+             at the bay's 6e-5 float spacing); gcc 15 inlines the static McdVanillaOverlapOBBSphere and the x87
+             compares the relative position at 80 bits where the shipped code had stored it as floats — kept out of
+             line, the object is BIT-IDENTICAL on all 200,000. Box x Cylinder:
+             the static McdVanillaSegmentCylinderIntersect (28 ret, 195 count; a .constprop clone; 1.7 M calls side by
+             side: return and tOutMin never differ, tInMax by a few ulps) and OverlapOBBCyl's body (4 / 1 / 8: the
+             same equal-depth contacts reordered, or another point of a flat cap, where an axis ties). Cylinder x
+             Sphere: OverlapCylSphere (3 ret at gap = eps, 1 side-or-rim tie)
+the tier     check_difftest asserts ret/touch, count, dims AND values per pair (it read count and dims only, and the
+             driver dumped a value outlier without counting it) and that every pair of the driver's table produced a
+             result (a driver dying on one pair printed nothing for the rest and passed). The earlier fourteen: ret 0;
+             values McdGjk 2, IxBoxTriList 20 — pinned, not explained here
+pair_lp64    NEW, run-standalone's 21st gate: the product through the interaction table on XMP's framework, 36,000
+             cases; ref (shipped), c32, c64, wasm32 under node. c64 and wasm32 BIT-IDENTICAL to c32 in every field and
+             its definedness — so with the NDK r28c x86_64 clang and with -O3 -pthread -DNO_SSE_SUPPORT=1. c32 against
+             the shipped library: 149 knife edges allowed (the shipped answer moves when its inputs move 4 ulps,
+             measured per case), 9 Box x Cylinder count +-1 pinned (baselines.sh KD_BASE_PAIR), values within 7.8e-4.
+             The generator's post-passed tree: the same; the raw recovery: c64 dies in sysmalloc, FAIL
+controls     ten one-line mutants, all caught. difftest the seven arithmetic ones — a swapped term in Box x Sphere's
+             contact position by its values column alone, its tolerance `<=` flipped by its ret column alone, neither
+             asserted before; pair_lp64 nine — the cylinder's radius and the framework's mScale read at their i386
+             offsets (c64 != c32 in 6,713 / 3,731) and the intersect registered as a 3-argument function (wasm32
+             "function signature mismatch") by it alone
+standalone   run-standalone 21 passed, 0 failed, 0 skipped (20 before: + pair-lp64; difftest with three more rows and
+             four columns asserted), 10 min; every other gate at its recorded numbers (substitute as recorded,
+             lineseg-lp64 75 shared, the vehicle scenes bit-identical); split_libraries --check: 148 sources, all match
+```
+
+★ **THE TIER WAS BLIND TO A DEFECT THAT MOVES ONLY A VALUE OR ONLY A TOUCH.** `check_difftest` compared the contact
+count and dims with the baseline and nothing else. A term swapped in Box x Sphere's contact position moves 121,985
+positions and no decision; `<=` flipped to `<` at the tolerance changes 14 touches and no count. Both read PASS
+until the ret/touch and values columns were asserted.
+
+★ **AN x87 CALL BOUNDARY IS A ROUNDING POINT, AND gcc 15 REMOVES SOME THAT gcc 3.2 KEPT.** A static gcc 15 inlines
+or clones (IPA-CP) passes its operands in 80-bit registers where gcc 3.2 stored them as floats. Measured one object
+at a time: with `-fno-inline-functions-called-once -fno-inline-small-functions -fno-inline-functions` IxBoxSphere is
+BIT-IDENTICAL (281 -> 0); with `-fno-ipa-cp -fno-ipa-cp-clone` added, IxBoxBox's long-standing baseline count
+difference goes too (1 -> 0, worst delta 1.5e-5 -> 2.4e-7), but IxSphereTriList moves 137 -> 149 dims and
+IxBoxCylinder 28/199 -> 40/225, because the flags also stop what gcc 3.2 DID inline. A repair would keep out of line exactly the
+statics the shipped object has out of line, on x87 only (beside KD_F32), object by object under difftest — and it
+reaches UT2004-called objects, so it is not made here. Only x87 i386 builds are affected: no 80-bit boundary exists
+at SSE, LP64 or wasm32.
+
+★ **A KNIFE-EDGE CRITERION HAS TO MOVE THE ROTATION, NOT ONLY THE ORIGIN.** A tyre's cap lying flat on a box face
+gets its polygon's in-plane axes from a normalised cross product of the rounding noise in the relative rotation, so
+which points of the flat contact Box x Cylinder reports is decided by rounding. Nudging model2's origin alone left
+100 such cases as value differences; nudging each rotation row as well, 9 (count +-1, pinned).
+
+⚠ **NOT COVERED.** The three `...SafeTime` functions (neither game calls them); a tolerance flip at an exact tie at
+any width but i386 (pair_lp64's comparison with x87 code cannot tell it from rounding); the engine's own farfield
+and batching around the call. ⚠ **NOT DONE HERE:** the UT2004 tier and the browser E2E (nothing UT2004 links
+changed); XMP itself on this product.
+
 ## 2026-12-06 (vehicles) — Unreal II XMP's car wheels, hinges and cone limits, gated at every width; no defect
 
 **karma this branch (xmp-vehicles, from xmp-hull-coplanar): test/ and docs/ only — no generator, product or header

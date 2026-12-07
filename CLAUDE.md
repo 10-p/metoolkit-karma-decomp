@@ -38,6 +38,10 @@ execution census: 660 functions entered, 111 of 147 objects — open defects in 
 2026-12-06: Unreal II XMP's car wheels, hinges and cone limits, code UT2004 never enters: two scenes made as XMP
             makes them, against the shipped library at i386 and call by call, and at LP64 and wasm32 against the
             32-bit control; no defect (XMP-VEHICLE-GATES) · run-standalone 20 gates with vehicle-lp64 and ab-joint
+2026-12-07: XMP's tyre pairs (Box x Cylinder, Box x Sphere, Cylinder x Sphere), which UT2004 registers and never
+            calls: 200,000 cases each against the shipped objects, and through the interaction table at LP64 and
+            wasm32 bit-identical to the 32-bit control; no defect, the i386 residue x87 rounding (XMP-PAIR-GATES).
+            difftest now asserts ret/touch and values too · run-standalone 21 gates with pair-lp64
 ```
 
 ⚠ **"COMPLETE FOR UT2004" IS A PRECISE CLAIM, NOT A VAGUE ONE, AND THE DIFFERENCE MATTERS.** This
